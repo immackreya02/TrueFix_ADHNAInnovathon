@@ -1,0 +1,61 @@
+# Secrets, credentials & environment variables
+.env
+.env.*
+*.env
+*.pem
+*.key
+*.pfx
+*.p12
+*.crt
+*.jks
+*.keystore
+*secret*
+*credential*
+*credentials*
+service-account*.json
+firebase*.json
+config.local.yaml
+config.local.json
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Logs & temporary runtime artifacts
+*.log
+logs/
+tmp/
+temp/
+eval/tmp/
+
+# Large local media recordings (optional backups)
+*.mp4
+*.mov
+*.avi
+*.mkv
+
+# IDE & editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS metadata
+.DS_Store
+Thumbs.db
+desktop.ini
+ehthumbs.db

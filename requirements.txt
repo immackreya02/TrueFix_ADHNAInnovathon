@@ -1,0 +1,10 @@
+numpy>=2.0.0
+opencv-python>=4.10.0
+fastapi>=0.115.0
+uvicorn>=0.30.0
+websockets>=13.0
+pyyaml>=6.0
+pillow>=10.0
+requests>=2.31.0
+pymavlink>=2.4.41
+matplotlib>=3.9.0

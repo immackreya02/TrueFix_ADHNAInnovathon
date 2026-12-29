@@ -1,0 +1,17 @@
+{
+  "name": "Virudhunagar Offline Satellite Mosaic",
+  "source": "esri_world_imagery",
+  "attribution": "Esri, Maxar, Earthstar Geographics, and the GIS User Community",
+  "zoom": 17,
+  "width_px": 1792,
+  "height_px": 1280,
+  "center_lat": 9.585855,
+  "center_lon": 77.9576111,
+  "nw_lat": 9.5926255,
+  "nw_lon": 77.947998,
+  "se_lat": 9.5790843,
+  "se_lon": 77.9672241,
+  "meters_per_px": 1.17765,
+  "width_m": 2110.35,
+  "height_m": 1507.4
+}
