@@ -74,7 +74,7 @@
 
         <div class="map-hud-bottom">
           <div class="hud-chip">
-            CLICK MAP: <strong>FLY TO POINT</strong> &nbsp;•&nbsp; WASD / ARROWS: <strong>STEER</strong> &nbsp;•&nbsp; WHEEL: <strong>ZOOM</strong>
+            CLICK: <strong>FLY</strong> &nbsp;•&nbsp; DRAG RED GPS: <strong>SPOOF</strong> &nbsp;•&nbsp; WASD: <strong>STEER</strong> &nbsp;•&nbsp; WHEEL: <strong>ZOOM</strong>
           </div>
           <div class="map-tools">
             <button class="map-tool-btn" id="btnRiskMap" title="Toggle pre-flight visual-navigation blind-spot overlay">RISK MAP</button>
@@ -141,7 +141,10 @@
         <section class="panel">
           <div class="panel-head">
             <span class="panel-title">INTEGRITY TELEMETRY</span>
-            <span class="panel-title" id="attackStatusLabel">ATTACK: NONE</span>
+            <div class="panel-actions">
+              <span class="panel-title" id="attackStatusLabel">ATTACK: NONE</span>
+              <a class="mini-btn export-btn" id="btnExportIncident" href="/api/incident/export" download title="Download SHA-256 signed incident JSON">EXPORT JSON</a>
+            </div>
           </div>
           <div class="kpi-grid">
             <div class="kpi-cell">

@@ -47,6 +47,8 @@ Pass `--synthetic` to generate a procedural test map without network access.
 - **Attack injector** — `Jump +120m`, `Slow Drift 3.5`, `Blackout`, `Jam Noise`, and `Clear Attack`.
 - **ORB / SIFT** — Switch feature matcher at runtime.
 - **BLUR** — Inject camera blur to observe automatic handoff to optical flow.
+- **Drag red GPS marker** — Pull reported GPS directly off the aircraft to inject a custom spoof offset.
+- **EXPORT JSON** — Appears after an incident is detected to download a SHA-256 signed forensic bundle (positions, residual trace, camera keyframe).
 - **RISK MAP** — Toggle the pre-flight visual-navigation blind-spot heatmap overlay (`SAFE`, `CAUTION`, `BLIND`).
 - **MAVLINK / BENCHMARKS tabs** — Inspect live UDP packets and saved benchmark results.
 

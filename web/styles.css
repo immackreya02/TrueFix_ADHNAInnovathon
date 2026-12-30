@@ -505,6 +505,23 @@ html, body {
   color: var(--amber);
 }
 
+.export-btn {
+  display: none;
+  text-decoration: none;
+  border-color: rgba(239, 68, 68, 0.55);
+  color: #fca5a5;
+  margin-left: 6px;
+}
+
+.export-btn.visible {
+  display: inline-block;
+}
+
+.export-btn:hover {
+  background: var(--crimson-dim);
+  color: #fff;
+}
+
 /* Vision match preview */
 .preview-wrap {
   position: relative;

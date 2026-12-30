@@ -25,7 +25,7 @@ class GPSMeasurement:
 class AttackInjector:
     """Wraps ground-truth UAV position with realistic jitter and live spoof attacks."""
 
-    VALID_MODES = ("NONE", "JUMP", "SLOW_DRIFT", "BLACKOUT", "JAM_NOISE")
+    VALID_MODES = ("NONE", "JUMP", "SLOW_DRIFT", "BLACKOUT", "JAM_NOISE", "MANUAL")
 
     def __init__(self, nominal_sigma_m: float = 2.8, seed: int = 1337) -> None:
         self.nominal_sigma_m = float(nominal_sigma_m)
@@ -70,6 +70,14 @@ class AttackInjector:
         elif m == "SLOW_DRIFT":
             self._drift_vel = np.array([drift_rate_mps * math.cos(rad), drift_rate_mps * math.sin(rad)])
 
+    def set_manual_offset(self, offset_x_m: float, offset_y_m: float, timestamp_s: float) -> None:
+        if self.mode != "MANUAL":
+            self.attack_start_s = float(timestamp_s)
+        self.mode = "MANUAL"
+        self._jump_offset = np.array([float(offset_x_m), float(offset_y_m)], dtype=np.float64)
+        self._drift_vel[:] = 0.0
+        self._drift_accum[:] = 0.0
+
     def apply(self, true_x_m: float, true_y_m: float, dt_s: float) -> GPSMeasurement:
         # Subtle receiver correlated random walk (realistic benign GPS wander)
         self._bias_walk = 0.96 * self._bias_walk + self.rng.normal(0.0, 0.35, size=2)
@@ -88,7 +96,7 @@ class AttackInjector:
         offset = self._bias_walk + jitter
         reported_sigma = self.nominal_sigma_m
 
-        if self.mode == "JUMP":
+        if self.mode in ("JUMP", "MANUAL"):
             offset = offset + self._jump_offset
         elif self.mode == "SLOW_DRIFT":
             self._drift_accum += self._drift_vel * max(0.0, dt_s)

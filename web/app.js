@@ -28,6 +28,8 @@
     zoom: 1.0,
     follow: true,
     dragging: false,
+    dragMode: "pan", // "pan" | "gps"
+    lastGpsDragMs: 0,
     dragStartX: 0,
     dragStartY: 0,
     camStartX: 0,
@@ -252,6 +254,7 @@
 
     $("attackStatusLabel").textContent = `ATTACK: ${s.attack_mode}`;
     $("attackStatusLabel").style.color = s.attack_mode === "NONE" ? "#8b9bb0" : "#ef4444";
+    $("btnExportIncident").classList.toggle("visible", Boolean(s.has_incident));
 
     // Highlight active controls
     document.querySelectorAll("[data-attack]").forEach((btn) => {
@@ -763,7 +766,20 @@
       { passive: false }
     );
 
-    // Map click-to-fly & pan drag
+    // Helper to test if pointer is near the draggable red GPS marker
+    const isNearGpsPin = (clientX, clientY) => {
+      if (!state.snap || !state.snap.positions || !state.snap.positions.gps_px) return false;
+      const rect = mapCanvas.getBoundingClientRect();
+      const [gx, gy] = mapToScreen(
+        state.snap.positions.gps_px[0],
+        state.snap.positions.gps_px[1],
+        rect.width,
+        rect.height
+      );
+      return Math.hypot(clientX - rect.left - gx, clientY - rect.top - gy) <= 22;
+    };
+
+    // Map click-to-fly, pan drag, and direct red GPS pin spoofing drag
     mapCanvas.addEventListener("pointerdown", (e) => {
       state.dragging = true;
       state.pointerMoved = false;
@@ -771,12 +787,36 @@
       state.dragStartY = e.clientY;
       state.camStartX = state.camX;
       state.camStartY = state.camY;
+      if (isNearGpsPin(e.clientX, e.clientY)) {
+        state.dragMode = "gps";
+        mapCanvas.style.cursor = "grabbing";
+      } else {
+        state.dragMode = "pan";
+      }
     });
 
     window.addEventListener("pointermove", (e) => {
-      if (!state.dragging) return;
+      if (!state.dragging) {
+        if (e.target === mapCanvas) {
+          mapCanvas.style.cursor = isNearGpsPin(e.clientX, e.clientY) ? "grab" : "crosshair";
+        }
+        return;
+      }
       const dx = e.clientX - state.dragStartX;
       const dy = e.clientY - state.dragStartY;
+      if (state.dragMode === "gps" && state.meta) {
+        state.pointerMoved = true;
+        const now = performance.now();
+        if (now - state.lastGpsDragMs > 55) {
+          state.lastGpsDragMs = now;
+          const rect = mapCanvas.getBoundingClientRect();
+          const [pxX, pxY] = screenToMap(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height);
+          const cx = Math.max(0, Math.min(state.meta.map.width_px, pxX));
+          const cy = Math.max(0, Math.min(state.meta.map.height_px, pxY));
+          postJSON("/api/gps-drag", { px_x: cx, px_y: cy });
+        }
+        return;
+      }
       if (Math.hypot(dx, dy) > 5) {
         state.pointerMoved = true;
         state.follow = false;
@@ -788,8 +828,11 @@
 
     window.addEventListener("pointerup", (e) => {
       if (!state.dragging) return;
+      const mode = state.dragMode;
       state.dragging = false;
-      if (!state.pointerMoved && e.target === mapCanvas && state.meta) {
+      state.dragMode = "pan";
+      mapCanvas.style.cursor = isNearGpsPin(e.clientX, e.clientY) ? "grab" : "crosshair";
+      if (mode === "pan" && !state.pointerMoved && e.target === mapCanvas && state.meta) {
         const rect = mapCanvas.getBoundingClientRect();
         const [pxX, pxY] = screenToMap(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height);
         if (pxX >= 0 && pxY >= 0 && pxX <= state.meta.map.width_px && pxY <= state.meta.map.height_px) {

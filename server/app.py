@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -41,6 +41,11 @@ class AttackRequest(BaseModel):
 
 
 class WaypointRequest(BaseModel):
+    px_x: float
+    px_y: float
+
+
+class GpsDragRequest(BaseModel):
     px_x: float
     px_y: float
 
@@ -80,6 +85,23 @@ def api_benchmarks():
 @app.get("/api/terrain-risk")
 def api_terrain_risk():
     return engine.terrain_risk.summary
+
+
+@app.get("/api/incident/export")
+def api_incident_export():
+    inc = engine.get_latest_incident()
+    if inc is None:
+        raise HTTPException(status_code=404, detail="No incident captured yet.")
+    filename = f"truefix-incident-{inc['incident_id']}.json"
+    return JSONResponse(
+        content=inc,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.post("/api/gps-drag")
+def api_gps_drag(req: GpsDragRequest):
+    return engine.set_manual_gps_px(req.px_x, req.px_y)
 
 
 @app.post("/api/attack")

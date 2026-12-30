@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import math
 import threading
 import time
 from collections import deque
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -108,6 +110,8 @@ class TrueFixEngine:
         self.blur_test = False
         self.last_detected_latency_s: float | None = None
         self._attack_alerted = False
+        self._latest_incident: dict[str, Any] | None = None
+        self._incident_seq = 0
         self._fps_ema = 0.0
         self._last_wall_s = time.perf_counter()
 
@@ -257,6 +261,20 @@ class TrueFixEngine:
             else None
         )
 
+        # Capture a signed tamper-evident forensic bundle on entry to GPS_COMPROMISED
+        if status.state_changed and status.state == SpoofDetector.COMPROMISED:
+            self._capture_incident(
+                t=t,
+                status=status,
+                fix=fix,
+                visual_source=visual_source,
+                terrain_now=terrain_now,
+                est_lat=est_lat,
+                est_lon=est_lon,
+                gps_lat=gps_lat,
+                gps_lon=gps_lon,
+            )
+
         self._latest_snapshot = {
             "t": round(t, 2),
             "paused": self.paused,
@@ -312,6 +330,52 @@ class TrueFixEngine:
             "residual_history": list(self.residual_history),
             "mavlink_logs": self.mav.recent_logs(limit=24),
             "preview_b64": self._encode_preview_jpeg(fix._vis_preview),
+            "has_incident": self._latest_incident is not None,
+            "incident_id": self._latest_incident["incident_id"] if self._latest_incident else None,
+        }
+
+    def _capture_incident(
+        self,
+        t: float,
+        status: Any,
+        fix: Any,
+        visual_source: str,
+        terrain_now: dict[str, Any],
+        est_lat: float,
+        est_lon: float,
+        gps_lat: float | None,
+        gps_lon: float | None,
+    ) -> None:
+        self._incident_seq += 1
+        inc_id = f"TF-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}-{self._incident_seq:02d}"
+        body = {
+            "incident_id": inc_id,
+            "captured_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "sim_time_s": round(t, 2),
+            "alert_state": status.state,
+            "alert_reason": status.alert_reason,
+            "nav_mode": status.nav_mode,
+            "detect_latency_s": self.last_detected_latency_s,
+            "gps_error_m": round(status.error_m, 2),
+            "mahalanobis_sigma": round(status.mahalanobis_sigma, 3),
+            "window_mean_sigma": round(status.window_mean_sigma, 3),
+            "visual_source": visual_source,
+            "matcher_algo": self.matcher.algorithm,
+            "inliers": fix.inliers,
+            "confidence": round(fix.confidence, 3),
+            "terrain_risk": terrain_now,
+            "truefix_estimate_latlon": [round(est_lat, 7), round(est_lon, 7)],
+            "reported_gps_latlon": (
+                [round(gps_lat, 7), round(gps_lon, 7)] if gps_lat is not None and gps_lon is not None else None
+            ),
+            "residual_trace": list(self.residual_history)[-40:],
+            "keyframe_jpeg_b64": self._encode_preview_jpeg(fix._vis_preview),
+        }
+        canonical = json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        digest = hashlib.sha256(canonical).hexdigest()
+        self._latest_incident = {
+            **body,
+            "integrity": {"algorithm": "SHA-256", "sha256": digest},
         }
 
     # --- Public Thread-Safe Controls ---
@@ -368,6 +432,22 @@ class TrueFixEngine:
                 self.mav.send_alert(f"SIM: INJECTED {m} ATTACK", "WARNING")
         return {"ok": True, "attack_mode": m}
 
+    def set_manual_gps_px(self, px_x: float, px_y: float) -> dict[str, Any]:
+        with self._lock:
+            target_x_m, target_y_m = self.map_engine.px_to_meters(px_x, px_y)
+            offset_x = target_x_m - self.sim.x_m
+            offset_y = target_y_m - self.sim.y_m
+            was_manual = self.injector.mode == "MANUAL"
+            self.injector.set_manual_offset(offset_x, offset_y, timestamp_s=self.sim.timestamp_s)
+            if not was_manual:
+                self._attack_alerted = False
+                self.mav.send_alert("SIM: MANUAL GPS OFFSET APPLIED", "WARNING")
+        return {"ok": True, "offset_m": round(math.hypot(offset_x, offset_y), 1)}
+
+    def get_latest_incident(self) -> dict[str, Any] | None:
+        with self._lock:
+            return dict(self._latest_incident) if self._latest_incident is not None else None
+
     def set_waypoint_px(self, px_x: float, px_y: float) -> dict[str, Any]:
         with self._lock:
             x_m, y_m = self.map_engine.px_to_meters(px_x, px_y)
@@ -407,6 +487,7 @@ class TrueFixEngine:
                 self.gps_trail.clear()
                 self.last_detected_latency_s = None
                 self._attack_alerted = False
+                self._latest_incident = None
                 self.blur_test = False
                 self.paused = False
                 self._step_once(dt_s=0.12)
