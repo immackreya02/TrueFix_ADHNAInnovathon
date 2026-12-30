@@ -22,7 +22,7 @@ Built as a solo software prototype for **ADHNA Innovathon 2026** (Defence Techno
 ## Quick start
 
 ```powershell
-git clone https://github.com/<YOUR_USERNAME>/truefix.git
+git clone https://github.com/immackreya02/TrueFix_ADHNAInnovathon.git
 cd truefix
 pip install -r requirements.txt
 python run.py
