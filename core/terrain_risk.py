@@ -13,6 +13,7 @@ Outputs:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -128,6 +129,7 @@ class TerrainRiskMap:
         blind_n = int(np.sum(self.grid < self.caution_thresh))
 
         self.summary = {
+            "map_sha256": self._current_map_sha256(),
             "cell_px": self.cell_px,
             "cell_m": round(self.cell_px * self.map_engine.meters_per_px, 1),
             "rows": self.rows,
@@ -205,10 +207,19 @@ class TerrainRiskMap:
 
         cv2.imwrite(str(out_path), rgba)
 
+    def _current_map_sha256(self) -> str:
+        h = hashlib.sha256()
+        with self.map_engine.image_path.open("rb") as f:
+            for chunk in iter(lambda: f.read(65536), b""):
+                h.update(chunk)
+        return h.hexdigest()
+
     def load(self, json_path: Path) -> bool:
         if not json_path.exists():
             return False
         data = json.loads(json_path.read_text(encoding="utf-8"))
+        if data.get("map_sha256") != self._current_map_sha256():
+            return False
         self.cell_px = int(data["cell_px"])
         self.rows = int(data["rows"])
         self.cols = int(data["cols"])

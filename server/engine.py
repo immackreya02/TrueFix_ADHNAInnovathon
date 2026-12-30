@@ -437,12 +437,20 @@ class TrueFixEngine:
             target_x_m, target_y_m = self.map_engine.px_to_meters(px_x, px_y)
             offset_x = target_x_m - self.sim.x_m
             offset_y = target_y_m - self.sim.y_m
+            offset_m = math.hypot(offset_x, offset_y)
+            if offset_m < 4.0:
+                if self.injector.mode == "MANUAL":
+                    self.injector.reset()
+                    self._attack_alerted = False
+                    self.last_detected_latency_s = None
+                    self.mav.send_alert("TRUEFIX: MANUAL GPS OFFSET CLEARED", "INFO")
+                return {"ok": True, "offset_m": round(offset_m, 1), "attack_mode": self.injector.mode}
             was_manual = self.injector.mode == "MANUAL"
             self.injector.set_manual_offset(offset_x, offset_y, timestamp_s=self.sim.timestamp_s)
             if not was_manual:
                 self._attack_alerted = False
                 self.mav.send_alert("SIM: MANUAL GPS OFFSET APPLIED", "WARNING")
-        return {"ok": True, "offset_m": round(math.hypot(offset_x, offset_y), 1)}
+        return {"ok": True, "offset_m": round(offset_m, 1), "attack_mode": "MANUAL"}
 
     def get_latest_incident(self) -> dict[str, Any] | None:
         with self._lock:

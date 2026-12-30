@@ -31,8 +31,8 @@ class CameraFrame:
     perturbed: bool = True
 
 
-def default_virudhunagar_waypoints(map_engine: MapEngine) -> list[tuple[float, float]]:
-    """A scenic patrol loop across Virudhunagar roads, railway overpass, and rooftops."""
+def default_patrol_waypoints(map_engine: MapEngine) -> list[tuple[float, float]]:
+    """Default fractional patrol loop scaled to any calibrated offline map."""
     w = map_engine.width_m
     h = map_engine.height_m
     fracs = [
@@ -67,7 +67,7 @@ class SimulatedFlightSource:
         self.enable_perturbations = enable_perturbations
         self.rng = np.random.default_rng(seed)
 
-        self.waypoints: list[tuple[float, float]] = default_virudhunagar_waypoints(map_engine)
+        self.waypoints: list[tuple[float, float]] = default_patrol_waypoints(map_engine)
         self._wp_index = 1
         self.manual_target: tuple[float, float] | None = None
         self.manual_velocity: tuple[float, float] | None = None
