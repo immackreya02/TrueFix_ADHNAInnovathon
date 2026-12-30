@@ -25,7 +25,19 @@ class GPSMeasurement:
 class AttackInjector:
     """Wraps ground-truth UAV position with realistic jitter and live spoof attacks."""
 
-    VALID_MODES = ("NONE", "JUMP", "SLOW_DRIFT", "BLACKOUT", "JAM_NOISE", "MANUAL")
+    VALID_MODES = (
+        "NONE",
+        "JUMP",
+        "SLOW_DRIFT",
+        "BLACKOUT",
+        "JAM_NOISE",
+        "MANUAL",
+        # Realistic benign GNSS disturbances (non-malicious negative evaluation scenarios)
+        "MULTIPATH_BURST",
+        "TRANSIENT_JUMP",
+        "GRADUAL_WANDER",
+        "SHORT_DROPOUT",
+    )
 
     def __init__(self, nominal_sigma_m: float = 2.8, seed: int = 1337) -> None:
         self.nominal_sigma_m = float(nominal_sigma_m)
@@ -37,6 +49,9 @@ class AttackInjector:
         self._drift_vel = np.zeros(2, dtype=np.float64)
         self._bias_walk = np.zeros(2, dtype=np.float64)
         self._drift_accum = np.zeros(2, dtype=np.float64)
+        self._elapsed_s = 0.0
+        self._burst_timer_s = 0.0
+        self._burst_vec = np.zeros(2, dtype=np.float64)
 
     def reset(self) -> None:
         self.mode = "NONE"
@@ -63,6 +78,9 @@ class AttackInjector:
         self._drift_accum[:] = 0.0
         self._jump_offset[:] = 0.0
         self._drift_vel[:] = 0.0
+        self._elapsed_s = 0.0
+        self._burst_timer_s = 0.0
+        self._burst_vec[:] = 0.0
 
         rad = math.radians(angle_deg)
         if m == "JUMP":
@@ -79,6 +97,7 @@ class AttackInjector:
         self._drift_accum[:] = 0.0
 
     def apply(self, true_x_m: float, true_y_m: float, dt_s: float) -> GPSMeasurement:
+        self._elapsed_s += max(0.0, dt_s)
         # Subtle receiver correlated random walk (realistic benign GPS wander)
         self._bias_walk = 0.96 * self._bias_walk + self.rng.normal(0.0, 0.35, size=2)
         self._bias_walk = np.clip(self._bias_walk, -4.0, 4.0)
@@ -90,6 +109,15 @@ class AttackInjector:
                 y_m=None,
                 noise_sigma_m=999.0,
                 active_attack="BLACKOUT",
+            )
+
+        if self.mode == "SHORT_DROPOUT" and self._elapsed_s <= 0.45:
+            return GPSMeasurement(
+                available=False,
+                x_m=None,
+                y_m=None,
+                noise_sigma_m=999.0,
+                active_attack="SHORT_DROPOUT",
             )
 
         jitter = self.rng.normal(0.0, self.nominal_sigma_m, size=2)
@@ -105,6 +133,26 @@ class AttackInjector:
             jam = self.rng.normal(0.0, 42.0, size=2)
             offset = offset + jam
             reported_sigma = 42.0
+        elif self.mode == "MULTIPATH_BURST":
+            # Occasional short 1-frame / 2-frame urban reflection bounce (10-20 m)
+            if self._burst_timer_s > 0.0:
+                self._burst_timer_s -= max(0.0, dt_s)
+                offset = offset + self._burst_vec
+            elif self.rng.random() < 0.08:
+                ang = float(self.rng.uniform(0.0, 2.0 * math.pi))
+                mag = float(self.rng.uniform(10.0, 20.0))
+                self._burst_vec = np.array([mag * math.cos(ang), mag * math.sin(ang)])
+                self._burst_timer_s = 0.25
+                offset = offset + self._burst_vec
+        elif self.mode == "TRANSIENT_JUMP":
+            # Brief 0.6 s single-glitch jump that clears automatically
+            if self._elapsed_s <= 0.6:
+                offset = offset + np.array([45.0, -25.0])
+        elif self.mode == "GRADUAL_WANDER":
+            # Benign slow sinusoidal atmospheric/ephemeris wander (+/- 10 m peak)
+            offset = offset + np.array(
+                [10.0 * math.sin(self._elapsed_s * 0.25), 7.0 * math.cos(self._elapsed_s * 0.19)]
+            )
 
         return GPSMeasurement(
             available=True,
