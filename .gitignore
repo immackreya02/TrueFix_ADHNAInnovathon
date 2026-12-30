@@ -1,32 +1,37 @@
-# Secrets, credentials & environment variables
+# Secrets, credentials & local environment (never commit)
 .env
 .env.*
-*.env
+!.env.example
 *.pem
 *.key
-*.pfx
-*.p12
 *.crt
+*.p12
+*.pfx
 *.jks
-*.keystore
+secrets/
+credentials/
 *secret*
 *credential*
-*credentials*
-service-account*.json
-firebase*.json
+*token*.json
+*apikey*
 config.local.yaml
 config.local.json
 
-# Python
+# Python bytecode & caches
 __pycache__/
 *.py[cod]
 *$py.class
-*.egg-info/
+*.so
+.Python
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
-.coverage
-htmlcov/
+
+# Packaging / build artifacts
+build/
+dist/
+*.egg-info/
+*.egg
 
 # Virtual environments
 .venv/
@@ -34,28 +39,30 @@ venv/
 env/
 ENV/
 
-# Logs & temporary runtime artifacts
+# Runtime logs, temp outputs & local recordings
 *.log
 logs/
 tmp/
-temp/
 eval/tmp/
-
-# Large local media recordings (optional backups)
+*.tmp
+*.bak
 *.mp4
-*.mov
 *.avi
+*.mov
 *.mkv
 
-# IDE & editor files
+# Database / local caches
+*.sqlite
+*.sqlite3
+*.db
+
+# IDE / editor files
 .vscode/
 .idea/
 *.swp
 *.swo
-*~
 
-# OS metadata
-.DS_Store
+# OS files
 Thumbs.db
-desktop.ini
-ehthumbs.db
+Desktop.ini
+.DS_Store
