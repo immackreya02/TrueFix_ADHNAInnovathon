@@ -92,6 +92,10 @@ html, body {
   border-top-color: var(--crimson);
 }
 
+.app-shell.state-recovery {
+  border-top-color: var(--steel);
+}
+
 /* ---------- Top Command Bar ---------- */
 .topbar {
   display: flex;
@@ -164,6 +168,16 @@ html, body {
   color: var(--amber);
   background: var(--amber-dim);
   border-color: rgba(245, 158, 11, 0.55);
+}
+
+.app-shell.state-recovery .strip-msg {
+  color: #7dd3fc;
+}
+
+.app-shell.state-recovery .integrity-pill {
+  color: var(--steel);
+  background: var(--steel-dim);
+  border-color: rgba(56, 189, 248, 0.55);
 }
 
 .app-shell.state-compromised .integrity-pill {

@@ -1,16 +1,15 @@
-"""Linear 2D constant-velocity Kalman Filter for visual-inertial state estimation.
+"""Linear 2D constant-velocity Kalman Filter for independent visual + optical-flow estimation.
 
 State vector: x = [pos_x_m, pos_y_m, vel_x_mps, vel_y_mps]^T
 
-Note on naming: This filter uses strictly linear state transition (F) and
-measurement matrices (H_pos, H_vel) — it is a linear 2D Kalman Filter rather
-than a nonlinear Extended Kalman Filter with Jacobians. The class name
-`NavigationEKF` is retained for backward compatibility; `LinearKalmanFilter2D`
-is exported as an alias.
-
-By keeping state updates driven purely by terrain-locked visual fixes and
-optical flow odometry, reported GPS can be independently checked via the
-Mahalanobis innovation residual without ever poisoning the drone's true track.
+Note on terminology:
+  - This filter uses strictly linear state transition (F) and measurement
+    matrices (H_pos, H_vel) — it is a linear 2D Kalman Filter, not a nonlinear
+    Extended Kalman Filter with Jacobians. `NavigationEKF` is kept for backward
+    compatibility alongside the alias `LinearKalmanFilter2D`.
+  - No IMU measurements and no GPS measurements are fused into this state.
+    Keeping the estimate purely visual + optical-flow lets incoming GPS be
+    checked independently via the Mahalanobis innovation residual.
 """
 
 from __future__ import annotations

@@ -41,6 +41,7 @@ class AttackInjector:
 
     def __init__(self, nominal_sigma_m: float = 2.8, seed: int = 1337) -> None:
         self.nominal_sigma_m = float(nominal_sigma_m)
+        self._seed = seed
         self.rng = np.random.default_rng(seed)
 
         self.mode: str = "NONE"
@@ -53,7 +54,9 @@ class AttackInjector:
         self._burst_timer_s = 0.0
         self._burst_vec = np.zeros(2, dtype=np.float64)
 
-    def reset(self) -> None:
+    def reset(self, reseed: bool = False) -> None:
+        if reseed:
+            self.rng = np.random.default_rng(self._seed)
         self.mode = "NONE"
         self.attack_start_s = None
         self._jump_offset[:] = 0.0

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import math
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
@@ -99,13 +100,25 @@ def api_incident_export():
     )
 
 
+VALID_CONTROL_ACTIONS = {None, "pause", "resume", "toggle_pause", "patrol", "reset"}
+
+
+def _ensure_finite(*values: float, label: str = "coordinate") -> None:
+    if not all(math.isfinite(float(v)) for v in values):
+        raise HTTPException(status_code=400, detail=f"Invalid non-finite {label}.")
+
+
 @app.post("/api/gps-drag")
 def api_gps_drag(req: GpsDragRequest):
+    _ensure_finite(req.px_x, req.px_y, label="gps coordinate")
     return engine.set_manual_gps_px(req.px_x, req.px_y)
 
 
 @app.post("/api/attack")
 def api_attack(req: AttackRequest):
+    _ensure_finite(req.magnitude_m, req.drift_rate_mps, req.angle_deg, label="attack parameter")
+    if req.magnitude_m < 0 or req.drift_rate_mps < 0:
+        raise HTTPException(status_code=400, detail="magnitude_m and drift_rate_mps must be non-negative.")
     try:
         return engine.trigger_attack(
             req.mode,
@@ -119,16 +132,22 @@ def api_attack(req: AttackRequest):
 
 @app.post("/api/waypoint")
 def api_waypoint(req: WaypointRequest):
+    _ensure_finite(req.px_x, req.px_y, label="waypoint coordinate")
     return engine.set_waypoint_px(req.px_x, req.px_y)
 
 
 @app.post("/api/steer")
 def api_steer(req: SteerRequest):
+    _ensure_finite(req.vx_mps, req.vy_mps, label="velocity")
     return engine.set_steer(req.vx_mps, req.vy_mps)
 
 
 @app.post("/api/control")
 def api_control(req: ControlRequest):
+    if req.action not in VALID_CONTROL_ACTIONS:
+        raise HTTPException(status_code=400, detail=f"Unknown control action: {req.action}")
+    if req.speed_mult is not None:
+        _ensure_finite(req.speed_mult, label="speed_mult")
     try:
         return engine.set_control(
             action=req.action,

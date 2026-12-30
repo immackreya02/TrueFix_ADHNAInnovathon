@@ -28,7 +28,7 @@
           <span class="integrity-dot"></span>
           <span id="integrityText">NORMAL</span>
         </div>
-        <div class="nav-mode-tag" id="navModeTag" title="Active navigation source mode">GPS + VISION</div>
+        <div class="nav-mode-tag" id="navModeTag" title="Current GPS trust monitoring state (no physical flight-controller takeover)">VISUAL+FLOW (GPS OK)</div>
       </div>
 
       <div class="topbar-right">
@@ -66,14 +66,14 @@
 
         <div class="map-hud-top">
           <div class="hud-chip" id="hudCoords">
-            <span title="Estimated Position (lat/lon computed by TrueFix visual-inertial filter)">EST <strong id="hudLat">--</strong>, <strong id="hudLon">--</strong></span>
+            <span title="Estimated Position (lat/lon computed by TrueFix independent visual + optical-flow filter)">EST <strong id="hudLat">--</strong>, <strong id="hudLon">--</strong></span>
             &nbsp;|&nbsp;
             <span title="Heading — direction the simulated drone is facing (degrees clockwise from East/map frame)">HDG <strong id="hudHdg">--°</strong></span>
             &nbsp;|&nbsp;
             <span title="Altitude — simulated height above the reference ground level">ALT <strong id="hudAlt">--m</strong></span>
           </div>
           <div class="hud-chip map-legend">
-            <span class="leg-item" title="TrueFix independent visual-inertial estimated position (green chevron & trail)">
+            <span class="leg-item" title="TrueFix independent visual + optical-flow estimated position (green chevron & trail)">
               <span class="leg-swatch est"></span>TRUEFIX EST
             </span>
             <span class="leg-item" title="Simulated GPS-reported position (red X marker & dotted trail). Drag it to simulate spoofing.">
@@ -89,18 +89,18 @@
         </div>
 
         <div class="map-banner" id="alertBanner">
-          <span id="alertBannerText">GNSS ANOMALY DETECTED — ISOLATED &amp; SWITCHED TO VISUAL NAV</span>
+          <span id="alertBannerText">GNSS ANOMALY DETECTED — GPS ISOLATED FROM TRUST</span>
           <span class="lat-tag" id="detectLatencyTag">DETECTED -- s</span>
         </div>
 
         <!-- GUIDED DEMO MODE CARD (OPTIONAL, DOCKED CLEANLY) -->
         <aside class="demo-card" id="demoCard" aria-live="polite">
           <div class="panel-head">
-            <span class="panel-title">GUIDED DEMO • <span id="demoStepCount">1 / 6</span></span>
+            <span class="panel-title">GUIDED DEMO • <span id="demoStepCount">1 / 7</span></span>
             <button class="mini-btn" id="btnExitDemo" title="Exit guided demonstration mode">EXIT</button>
           </div>
           <div class="demo-body">
-            <div class="demo-title" id="demoTitle">Step 1 — Normal Navigation</div>
+            <div class="demo-title" id="demoTitle">Step 1 — Normal Simulated Navigation</div>
             <p class="demo-text" id="demoText"></p>
             <div class="demo-live" id="demoLive"></div>
             <div class="demo-actions">
@@ -109,6 +109,7 @@
           </div>
           <div class="demo-foot">
             <button class="mini-btn" id="btnDemoPrev">PREV</button>
+            <button class="mini-btn" id="btnDemoPause">PAUSE</button>
             <button class="mini-btn" id="btnDemoRestart">RESTART</button>
             <button class="mini-btn active" id="btnDemoNext">NEXT</button>
           </div>
@@ -119,7 +120,7 @@
             CLICK: <strong>FLY</strong> &nbsp;•&nbsp; DRAG RED GPS: <strong>SIM SPOOF</strong> &nbsp;•&nbsp; WASD/ARROWS: <strong>STEER</strong> &nbsp;•&nbsp; WHEEL: <strong>ZOOM</strong>
           </div>
           <div class="map-tools">
-            <button class="map-tool-btn" id="btnRiskMap" title="Toggle pre-flight visual-navigation blind-spot heatmap (relative heuristic with absolute floor)">RISK MAP</button>
+            <button class="map-tool-btn" id="btnRiskMap" title="Toggle visual localization suitability heatmap (visual observability, not physical flight safety)">RISK MAP</button>
             <button class="map-tool-btn active" id="btnFollow" title="Keep map camera centered on the TrueFix estimate">FOLLOW</button>
             <button class="map-tool-btn" id="btnZoomIn" title="Zoom in on satellite map">+</button>
             <button class="map-tool-btn" id="btnZoomOut" title="Zoom out on satellite map">−</button>
@@ -127,10 +128,10 @@
           </div>
         </div>
 
-        <div class="risk-legend" id="riskLegend" title="Sector-wide breakdown of 75 m cells (distinct from the single current cell score on the right)">
-          <span class="leg-item"><span class="risk-dot safe"></span>SECTOR SAFE <strong id="riskSafePct">--%</strong></span>
-          <span class="leg-item"><span class="risk-dot caution"></span>CAUTION <strong id="riskCautionPct">--%</strong></span>
-          <span class="leg-item"><span class="risk-dot blind"></span>BLIND <strong id="riskBlindPct">--%</strong></span>
+        <div class="risk-legend" id="riskLegend" title="Sector visual observability breakdown (suitability for feature matching, not physical flight safety)">
+          <span class="leg-item"><span class="risk-dot safe"></span>HIGH OBS. <strong id="riskSafePct">--%</strong></span>
+          <span class="leg-item"><span class="risk-dot caution"></span>MOD. <strong id="riskCautionPct">--%</strong></span>
+          <span class="leg-item"><span class="risk-dot blind"></span>LOW OBS. <strong id="riskBlindPct">--%</strong></span>
         </div>
 
         <!-- MAVLINK INSPECTOR DRAWER -->
@@ -185,11 +186,11 @@
             <span class="panel-title">INTEGRITY TELEMETRY</span>
             <div class="panel-actions">
               <span class="panel-title" id="attackStatusLabel">SIM: NONE</span>
-              <a class="mini-btn export-btn" id="btnExportIncident" href="/api/incident/export" download title="Download SHA-256 signed forensic incident JSON snapshot">EXPORT JSON</a>
+              <a class="mini-btn export-btn" id="btnExportIncident" href="/api/incident/export" download title="Download incident JSON with SHA-256 integrity digest (not a cryptographic digital signature)">EXPORT JSON</a>
             </div>
           </div>
           <div class="kpi-grid">
-            <div class="kpi-cell" title="Euclidean distance (metres) between simulated GPS and TrueFix visual-inertial estimate. Lower is better during normal flight.">
+            <div class="kpi-cell" title="Euclidean distance (metres) between simulated GPS and TrueFix independent visual estimate. Lower is better during normal flight.">
               <div class="kpi-label">GPS DISCREPANCY</div>
               <div class="kpi-val ok" id="kpiGpsErr">0.0<span class="kpi-unit">m</span></div>
               <div class="kpi-hint">Lower is better • GPS vs est.</div>
@@ -209,10 +210,10 @@
               <div class="kpi-val" id="kpiTrackers">0 / 0</div>
               <div class="kpi-hint">Higher is better • LK / match</div>
             </div>
-            <div class="kpi-cell" title="Relative heuristic score (0–1, with absolute texture floor) for the single 75 m cell directly under the aircraft. Distinct from overall sector percentages.">
-              <div class="kpi-label">CELL TERRAIN (75m)</div>
-              <div class="kpi-val small" id="kpiTerrain">SAFE • 0.00</div>
-              <div class="kpi-hint">Local cell • heuristic index</div>
+            <div class="kpi-cell" title="Visual localization observability score (0–1, heuristic with absolute texture floor) for the single 75 m cell under the aircraft. Not a physical flight-safety metric.">
+              <div class="kpi-label">CELL VISUAL OBS.</div>
+              <div class="kpi-val small" id="kpiTerrain">HIGH • 0.00</div>
+              <div class="kpi-hint">Local 75 m cell • suitability</div>
             </div>
             <div class="kpi-cell" title="Current detector reason code and elapsed detection latency (seconds) from simulated disturbance start.">
               <div class="kpi-label">DETECTOR REASON</div>
@@ -228,7 +229,7 @@
         <div class="overlay-header">
           <div>
             <h2>HOW TRUEFIX WORKS</h2>
-            <div class="overlay-sub">Offline visual-inertial navigation compared independently against incoming GPS</div>
+            <div class="overlay-sub">Offline visual + optical-flow navigation compared independently against incoming GPS (no IMU or GPS fusion)</div>
           </div>
           <button class="ctrl-btn" id="btnCloseHow">BACK TO LIVE OPS</button>
         </div>
@@ -266,7 +267,7 @@
           <div class="how-step">
             <span class="how-num">06</span>
             <h3>Integrity Alert</h3>
-            <p>Persistent anomalies or blackouts trigger failover, MAVLink alerts, and a SHA-256 signed incident JSON export.</p>
+            <p>Persistent anomalies or blackouts isolate GPS from trust, emit MAVLink UDP alerts, and record an incident JSON with a SHA-256 integrity digest.</p>
           </div>
         </div>
         <div class="how-note">

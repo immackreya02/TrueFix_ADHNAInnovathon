@@ -57,15 +57,15 @@
   const ATTACK_FEEDBACK = {
     JUMP: "Simulated sudden GPS displacement (+120 m) triggered — watching detector response.",
     SLOW_DRIFT: "Simulated gradual GPS drift (3.5 m/s) started — monitoring residual growth.",
-    BLACKOUT: "Simulated GPS signal unavailability active — monitoring failover.",
+    BLACKOUT: "Simulated GPS signal unavailability active — monitoring anomaly detector.",
     JAM_NOISE: "Simulated high-noise GPS measurements active — watching residual variance.",
     NONE: "Simulated disturbance cleared — monitoring GPS consistency recovery.",
   };
 
   const DEMO_STEPS = [
     {
-      title: "Step 1 — Normal Navigation",
-      text: "The simulated drone moves over the offline satellite map. TrueFix matches downward imagery against the map to maintain an independent position estimate (green chevron).",
+      title: "Step 1 — Normal Simulated Navigation",
+      text: "The simulated drone patrols over the offline satellite map. TrueFix matches downward imagery against the map to maintain an independent visual estimate (green chevron).",
       actionLabel: "Reset to Normal",
       onAction: () => {
         postJSON("/api/control", { action: "reset" });
@@ -77,8 +77,8 @@
       },
     },
     {
-      title: "Step 2 — Simulated GPS Disturbance",
-      text: "Inject a simulated +120 m GPS jump (no real RF signals). Notice the red X marker shifts away while the independent green TrueFix estimate stays anchored on the ground.",
+      title: "Step 2 — GPS Jump Injection",
+      text: "Inject a simulated +120 m GPS jump (software only, no RF signals). Watch the red X marker shift away while the independent green TrueFix estimate stays anchored on terrain.",
       actionLabel: "Inject Jump +120m",
       onAction: () => {
         postJSON("/api/attack", { mode: "JUMP" });
@@ -91,8 +91,18 @@
       },
     },
     {
-      title: "Step 3 — Anomaly Detection",
-      text: "Watch the GPS consistency residual (σ) rise above the configured warning (3.2σ) and anomaly (5.0σ) thresholds. Hysteresis prevents single-frame noise from causing panic.",
+      title: "Step 3 — GPS Discrepancy Increase",
+      text: "Compare the red GPS marker with the green estimate and dashed tether line. Discrepancy (m) measures raw separation between reported GPS and the independent estimate.",
+      actionLabel: null,
+      live: (s) => {
+        if (!s) return "Waiting for telemetry stream…";
+        const err = s.status.error_m != null ? `${s.status.error_m.toFixed(1)} m` : "NO FIX";
+        return `Discrepancy: ${err} | Visual source: ${s.visual_source} | Sim error: ${s.positions.ekf_true_err_m.toFixed(2)} m`;
+      },
+    },
+    {
+      title: "Step 4 — Statistical Anomaly Detection",
+      text: "The Mahalanobis residual (σ) normalizes discrepancy by filter + nominal GPS uncertainty. Hysteresis requires consecutive hits above 3.2σ (SUSPECT) and 5.0σ (GPS_COMPROMISED).",
       actionLabel: null,
       live: (s) => {
         if (!s) return "Waiting for telemetry stream…";
@@ -101,8 +111,8 @@
       },
     },
     {
-      title: "Step 4 — GPS Compromised",
-      text: "Once the discrepancy persists across consecutive samples, TrueFix classifies GPS as compromised, keeps using visual-inertial tracking, and emits a MAVLink alert.",
+      title: "Step 5 — Compromised GPS Classification",
+      text: "After persistent high residuals, GPS is excluded from integrity trust, a MAVLink alert packet is emitted, and an incident JSON with a SHA-256 integrity digest is recorded.",
       actionLabel: "Trigger Jump If Needed",
       onAction: () => {
         postJSON("/api/attack", { mode: "JUMP" });
@@ -114,12 +124,12 @@
           const lat = s.status.detect_latency_s != null ? `${s.status.detect_latency_s.toFixed(2)} s` : "active";
           return `Confirmed: GPS_COMPROMISED (${s.status.alert_reason}) • Latency: ${lat}`;
         }
-        return `Currently ${s.status.state} — waiting for detector hysteresis confirmation (trigger a jump if not active).`;
+        return `Currently ${s.status.state} — waiting for detector hysteresis confirmation.`;
       },
     },
     {
-      title: "Step 5 — Recovery",
-      text: "Clear the simulated disturbance to see how the detector monitors consecutive consistent samples before returning from GPS_COMPROMISED to NORMAL.",
+      title: "Step 6 — Disturbance Removal",
+      text: "Clear the simulated disturbance so incoming GPS coordinates return close to the true ground path while the detector tracks consecutive clean samples.",
       actionLabel: "Clear Attack",
       onAction: () => {
         postJSON("/api/attack", { mode: "NONE" });
@@ -128,26 +138,25 @@
       live: (s) => {
         if (!s) return "Waiting for telemetry stream…";
         const sig = s.status.mahalanobis_sigma != null ? `${s.status.mahalanobis_sigma.toFixed(2)} σ` : "NO FIX";
-        return `Attack mode: ${s.attack_mode} | State: ${s.status.state} | Residual: ${sig}`;
+        return `Injected mode: ${s.attack_mode} | State: ${s.status.state} | Residual: ${sig}`;
       },
     },
     {
-      title: "Step 6 — Incident Export",
-      text: "Whenever GPS_COMPROMISED triggers, TrueFix captures the positions, residual trace, camera keyframe, and a SHA-256 integrity hash as a downloadable forensic JSON file.",
+      title: "Step 7 — Recovery Monitoring & Export",
+      text: "The detector enters RECOVERY until enough consecutive clean samples return state to NORMAL. You can also download the SHA-256 integrity-digested incident JSON.",
       actionLabel: "Download Incident JSON",
       onAction: () => {
         if (state.snap && state.snap.has_incident) {
           window.location.href = "/api/incident/export";
-          showFeedback("Downloading SHA-256 signed incident JSON.");
+          showFeedback("Downloading incident JSON (with SHA-256 integrity digest).");
         } else {
-          showFeedback("No incident recorded yet — complete Step 4 first.");
+          showFeedback("No incident recorded yet — complete Step 5 first.");
         }
       },
       live: (s) => {
-        if (!s || !s.has_incident) {
-          return "No incident recorded yet. Trigger Step 4 (GPS_COMPROMISED) first to generate a signed snapshot.";
-        }
-        return `Ready: ${s.incident_id} (SHA-256 signed JSON available).`;
+        if (!s) return "Waiting for telemetry stream…";
+        const inc = s.has_incident ? `Incident ready: ${s.incident_id}` : "No incident recorded yet.";
+        return `State: ${s.status.state} (${s.status.alert_reason}) | ${inc}`;
       },
     },
   ];
@@ -287,10 +296,13 @@
   function updateDOM(s) {
     const st = s.status;
 
-    shell.classList.remove("state-normal", "state-suspect", "state-compromised");
+    shell.classList.remove("state-normal", "state-suspect", "state-compromised", "state-recovery");
     if (st.state === "GPS_COMPROMISED") {
       shell.classList.add("state-compromised");
       $("integrityText").textContent = "GPS COMPROMISED";
+    } else if (st.state === "RECOVERY") {
+      shell.classList.add("state-recovery");
+      $("integrityText").textContent = "RECOVERY";
     } else if (st.state === "SUSPECT") {
       shell.classList.add("state-suspect");
       $("integrityText").textContent = "SUSPECT GPS";
@@ -307,28 +319,28 @@
     if (st.state === "GPS_COMPROMISED") {
       descEl.textContent =
         st.alert_reason === "GPS_BLACKOUT"
-          ? "GPS signal is unavailable. System switched to visual-inertial failover."
-          : "The detector has classified the GPS measurements as compromised (persistent anomaly).";
+          ? "GPS signal is unavailable. GPS excluded from integrity trust; visual estimate continues."
+          : "The detector has classified GPS measurements as compromised (persistent anomaly).";
+    } else if (st.state === "RECOVERY") {
+      descEl.textContent = "GPS consistency is being monitored after the disturbance before returning to NORMAL.";
     } else if (st.alert_reason === "VISUAL_DEGRADED") {
-      descEl.textContent = "Visual-inertial uncertainty is elevated; holding off on blaming GPS.";
-    } else if (st.state !== "NORMAL" && s.attack_mode === "NONE") {
-      descEl.textContent = "GPS consistency is being monitored after the disturbance.";
+      descEl.textContent = "Independent visual uncertainty is elevated; holding off on blaming GPS.";
     } else if (st.state === "SUSPECT") {
       descEl.textContent = "An unusual GPS discrepancy has been detected. Monitoring continues.";
     } else {
       descEl.textContent = "GPS measurements are currently consistent with the independent navigation estimate.";
     }
 
-    // Alert banner (honest anomaly wording — residual proves conflict, not malicious intent)
+    // Alert banner (honest anomaly wording — no physical flight-controller takeover claim)
     const banner = $("alertBanner");
     if (st.state === "GPS_COMPROMISED") {
       banner.classList.add("visible");
       $("alertBannerText").textContent =
         st.alert_reason === "GPS_BLACKOUT"
-          ? "GNSS SIGNAL LOST — VISUAL-INERTIAL FAILOVER ACTIVE"
-          : "GNSS ANOMALY DETECTED — ISOLATED & SWITCHED TO VISUAL NAV";
+          ? "GNSS SIGNAL LOST — GPS EXCLUDED FROM TRUST"
+          : "GNSS ANOMALY DETECTED — GPS EXCLUDED FROM TRUST";
       $("detectLatencyTag").textContent =
-        st.detect_latency_s != null ? `CAUGHT IN ${st.detect_latency_s.toFixed(2)}s` : "FAILOVER LOCKED";
+        st.detect_latency_s != null ? `CAUGHT IN ${st.detect_latency_s.toFixed(2)}s` : "MONITORING";
     } else {
       banner.classList.remove("visible");
     }
@@ -409,7 +421,7 @@
     const tr = s.terrain_risk;
     if (tr) {
       const trEl = $("kpiTerrain");
-      const label = tr.zone === "BLIND_SPOT" ? "BLIND SPOT" : tr.zone;
+      const label = tr.zone === "SAFE" ? "HIGH OBS." : tr.zone === "CAUTION" ? "MOD. OBS." : "LOW OBS.";
       trEl.textContent = `${label} • ${tr.score.toFixed(2)}`;
       trEl.className = `kpi-val small ${tr.zone === "SAFE" ? "ok" : tr.zone === "CAUTION" ? "warn" : "crit"}`;
     }
@@ -435,6 +447,9 @@
     $("btnBlurTest").classList.toggle("active", s.blur_test);
     $("btnPause").textContent = s.paused ? "Resume" : "Pause";
     $("btnPause").classList.toggle("active-blue", s.paused);
+    if ($("btnDemoPause")) {
+      $("btnDemoPause").textContent = s.paused ? "RESUME" : "PAUSE";
+    }
     $("btnSpeed").textContent = `${s.speed_mult}× Speed`;
 
     // MAVLink drawer logs
@@ -1134,6 +1149,10 @@
         state.demoStep -= 1;
         renderDemoCard();
       }
+    };
+    $("btnDemoPause").onclick = () => {
+      postJSON("/api/control", { action: "toggle_pause" });
+      showFeedback(state.snap && state.snap.paused ? "Demo simulation resumed." : "Demo simulation paused.");
     };
     $("btnDemoNext").onclick = () => {
       if (state.demoStep < DEMO_STEPS.length - 1) {

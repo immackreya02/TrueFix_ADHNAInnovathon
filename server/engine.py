@@ -170,7 +170,7 @@ class TrueFixEngine:
         cam = self.sim.step(dt_s=dt_s, force_blur=self.blur_test)
         t = cam.timestamp_s
 
-        # 1. Pure visual-inertial EKF prediction + optical flow
+        # 1. Pure visual + optical-flow prediction (no IMU or GPS fused into state)
         self.ekf.predict(dt_s)
         flow_est = self.flow.update(cam.frame_bgr, heading_deg=cam.heading_deg)
         if flow_est.ok:
@@ -263,7 +263,7 @@ class TrueFixEngine:
             else None
         )
 
-        # Capture a signed tamper-evident forensic bundle on entry to GPS_COMPROMISED
+        # Capture an incident JSON bundle with SHA-256 integrity digest on GPS_COMPROMISED
         if status.state_changed and status.state == SpoofDetector.COMPROMISED:
             self._capture_incident(
                 t=t,
@@ -386,7 +386,11 @@ class TrueFixEngine:
         digest = hashlib.sha256(canonical).hexdigest()
         self._latest_incident = {
             **body,
-            "integrity": {"algorithm": "SHA-256", "sha256": digest},
+            "integrity": {
+                "algorithm": "SHA-256",
+                "type": "integrity_digest_not_digital_signature",
+                "sha256": digest,
+            },
         }
 
     # --- Public Thread-Safe Controls ---
@@ -499,7 +503,7 @@ class TrueFixEngine:
                 self.flow.reset()
                 self.ekf.reset(self.sim.x_m, self.sim.y_m)
                 self.detector.reset()
-                self.injector.reset()
+                self.injector.reset(reseed=True)
                 self.residual_history.clear()
                 self.true_trail.clear()
                 self.est_trail.clear()
@@ -507,6 +511,9 @@ class TrueFixEngine:
                 self.last_detected_latency_s = None
                 self._attack_alerted = False
                 self._latest_incident = None
+                self._incident_seq = 0
+                self._mav_pos_counter = 0
+                self._fps_ema = 0.0
                 self.blur_test = False
                 self.paused = False
                 self._step_once(dt_s=0.12)

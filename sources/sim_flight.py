@@ -65,6 +65,7 @@ class SimulatedFlightSource:
         self.altitude_m = altitude_m
         self.cruise_speed_mps = cruise_speed_mps
         self.enable_perturbations = enable_perturbations
+        self._seed = seed
         self.rng = np.random.default_rng(seed)
 
         self.waypoints: list[tuple[float, float]] = default_patrol_waypoints(map_engine)
@@ -107,6 +108,7 @@ class SimulatedFlightSource:
         self._wp_index = 1
         self.manual_target = None
         self.manual_velocity = None
+        self.rng = np.random.default_rng(self._seed)
         self.x_m, self.y_m = self.map_engine.clamp_meters(*self.waypoints[0], self.margin_m)
         self.vx_mps = 0.0
         self.vy_mps = 0.0
