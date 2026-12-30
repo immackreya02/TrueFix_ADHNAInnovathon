@@ -38,7 +38,137 @@
     // Manual keyboard steering
     keysDown: new Set(),
     lastSteerSent: "",
+    // Guided demo state
+    demoOpen: false,
+    demoStep: 0,
+    feedbackTimer: null,
   };
+
+  function showFeedback(text) {
+    const el = $("actionFeedback");
+    if (!el) return;
+    el.textContent = text;
+    if (state.feedbackTimer) clearTimeout(state.feedbackTimer);
+    state.feedbackTimer = setTimeout(() => {
+      el.textContent = "";
+    }, 5500);
+  }
+
+  const ATTACK_FEEDBACK = {
+    JUMP: "Simulated sudden GPS displacement (+120 m) triggered — watching detector response.",
+    SLOW_DRIFT: "Simulated gradual GPS drift (3.5 m/s) started — monitoring residual growth.",
+    BLACKOUT: "Simulated GPS signal unavailability active — monitoring failover.",
+    JAM_NOISE: "Simulated high-noise GPS measurements active — watching residual variance.",
+    NONE: "Simulated disturbance cleared — monitoring GPS consistency recovery.",
+  };
+
+  const DEMO_STEPS = [
+    {
+      title: "Step 1 — Normal Navigation",
+      text: "The simulated drone moves over the offline satellite map. TrueFix matches downward imagery against the map to maintain an independent position estimate (green chevron).",
+      actionLabel: "Reset to Normal",
+      onAction: () => {
+        postJSON("/api/control", { action: "reset" });
+        showFeedback("Simulation reset to normal navigation.");
+      },
+      live: (s) => {
+        if (!s) return "Waiting for telemetry stream…";
+        return `State: ${s.status.state} | Match: ${s.inliers} inliers | Est. error (sim): ${s.positions.ekf_true_err_m.toFixed(2)} m`;
+      },
+    },
+    {
+      title: "Step 2 — Simulated GPS Disturbance",
+      text: "Inject a simulated +120 m GPS jump (no real RF signals). Notice the red X marker shifts away while the independent green TrueFix estimate stays anchored on the ground.",
+      actionLabel: "Inject Jump +120m",
+      onAction: () => {
+        postJSON("/api/attack", { mode: "JUMP" });
+        showFeedback(ATTACK_FEEDBACK.JUMP);
+      },
+      live: (s) => {
+        if (!s) return "Waiting for telemetry stream…";
+        const err = s.status.error_m != null ? `${s.status.error_m.toFixed(1)} m` : "NO FIX";
+        return `Injected mode: ${s.attack_mode} | GPS discrepancy: ${err}`;
+      },
+    },
+    {
+      title: "Step 3 — Anomaly Detection",
+      text: "Watch the GPS consistency residual (σ) rise above the configured warning (3.2σ) and anomaly (5.0σ) thresholds. Hysteresis prevents single-frame noise from causing panic.",
+      actionLabel: null,
+      live: (s) => {
+        if (!s) return "Waiting for telemetry stream…";
+        const sig = s.status.mahalanobis_sigma != null ? `${s.status.mahalanobis_sigma.toFixed(2)} σ` : "NO FIX";
+        return `Residual: ${sig} | State: ${s.status.state} | Reason: ${s.status.alert_reason}`;
+      },
+    },
+    {
+      title: "Step 4 — GPS Compromised",
+      text: "Once the discrepancy persists across consecutive samples, TrueFix classifies GPS as compromised, keeps using visual-inertial tracking, and emits a MAVLink alert.",
+      actionLabel: "Trigger Jump If Needed",
+      onAction: () => {
+        postJSON("/api/attack", { mode: "JUMP" });
+        showFeedback(ATTACK_FEEDBACK.JUMP);
+      },
+      live: (s) => {
+        if (!s) return "Waiting for telemetry stream…";
+        if (s.status.state === "GPS_COMPROMISED") {
+          const lat = s.status.detect_latency_s != null ? `${s.status.detect_latency_s.toFixed(2)} s` : "active";
+          return `Confirmed: GPS_COMPROMISED (${s.status.alert_reason}) • Latency: ${lat}`;
+        }
+        return `Currently ${s.status.state} — waiting for detector hysteresis confirmation (trigger a jump if not active).`;
+      },
+    },
+    {
+      title: "Step 5 — Recovery",
+      text: "Clear the simulated disturbance to see how the detector monitors consecutive consistent samples before returning from GPS_COMPROMISED to NORMAL.",
+      actionLabel: "Clear Attack",
+      onAction: () => {
+        postJSON("/api/attack", { mode: "NONE" });
+        showFeedback(ATTACK_FEEDBACK.NONE);
+      },
+      live: (s) => {
+        if (!s) return "Waiting for telemetry stream…";
+        const sig = s.status.mahalanobis_sigma != null ? `${s.status.mahalanobis_sigma.toFixed(2)} σ` : "NO FIX";
+        return `Attack mode: ${s.attack_mode} | State: ${s.status.state} | Residual: ${sig}`;
+      },
+    },
+    {
+      title: "Step 6 — Incident Export",
+      text: "Whenever GPS_COMPROMISED triggers, TrueFix captures the positions, residual trace, camera keyframe, and a SHA-256 integrity hash as a downloadable forensic JSON file.",
+      actionLabel: "Download Incident JSON",
+      onAction: () => {
+        if (state.snap && state.snap.has_incident) {
+          window.location.href = "/api/incident/export";
+          showFeedback("Downloading SHA-256 signed incident JSON.");
+        } else {
+          showFeedback("No incident recorded yet — complete Step 4 first.");
+        }
+      },
+      live: (s) => {
+        if (!s || !s.has_incident) {
+          return "No incident recorded yet. Trigger Step 4 (GPS_COMPROMISED) first to generate a signed snapshot.";
+        }
+        return `Ready: ${s.incident_id} (SHA-256 signed JSON available).`;
+      },
+    },
+  ];
+
+  function renderDemoCard() {
+    const step = DEMO_STEPS[state.demoStep];
+    $("demoStepCount").textContent = `${state.demoStep + 1} / ${DEMO_STEPS.length}`;
+    $("demoTitle").textContent = step.title;
+    $("demoText").textContent = step.text;
+    $("demoLive").textContent = step.live(state.snap);
+    const btn = $("btnDemoAction");
+    if (step.actionLabel) {
+      btn.style.display = "inline-block";
+      btn.textContent = step.actionLabel;
+      btn.onclick = step.onAction;
+    } else {
+      btn.style.display = "none";
+    }
+    $("btnDemoPrev").disabled = state.demoStep === 0;
+    $("btnDemoNext").disabled = state.demoStep === DEMO_STEPS.length - 1;
+  }
 
   /* ---------- Utilities ---------- */
   function resizeCanvasHiDPI(canvas, ctx) {
@@ -172,6 +302,23 @@
     $("navModeTag").textContent = st.nav_mode;
     $("fpsValue").textContent = s.fps.toFixed(1);
 
+    // Human-readable system status description strip
+    const descEl = $("statusDesc");
+    if (st.state === "GPS_COMPROMISED") {
+      descEl.textContent =
+        st.alert_reason === "GPS_BLACKOUT"
+          ? "GPS signal is unavailable. System switched to visual-inertial failover."
+          : "The detector has classified the GPS measurements as compromised (persistent anomaly).";
+    } else if (st.alert_reason === "VISUAL_DEGRADED") {
+      descEl.textContent = "Visual-inertial uncertainty is elevated; holding off on blaming GPS.";
+    } else if (st.state !== "NORMAL" && s.attack_mode === "NONE") {
+      descEl.textContent = "GPS consistency is being monitored after the disturbance.";
+    } else if (st.state === "SUSPECT") {
+      descEl.textContent = "An unusual GPS discrepancy has been detected. Monitoring continues.";
+    } else {
+      descEl.textContent = "GPS measurements are currently consistent with the independent navigation estimate.";
+    }
+
     // Alert banner (honest anomaly wording — residual proves conflict, not malicious intent)
     const banner = $("alertBanner");
     if (st.state === "GPS_COMPROMISED") {
@@ -234,13 +381,24 @@
     }
 
     const sigEl = $("kpiSigma");
+    const sigHint = $("kpiSigmaHint");
     if (st.mahalanobis_sigma == null) {
       sigEl.innerHTML = `N/A`;
       sigEl.className = "kpi-val crit";
+      sigHint.textContent = "Signal absent — residual undefined";
     } else {
       sigEl.innerHTML = `${st.mahalanobis_sigma.toFixed(2)}<span class="kpi-unit">σ</span>`;
       sigEl.className =
         st.state === "GPS_COMPROMISED" ? "kpi-val crit" : st.state === "SUSPECT" ? "kpi-val warn" : "kpi-val ok";
+      const susp = s.thresholds.suspect_sigma;
+      const comp = s.thresholds.compromised_sigma;
+      if (st.mahalanobis_sigma >= comp) {
+        sigHint.textContent = `Above ${comp.toFixed(1)}σ anomaly threshold`;
+      } else if (st.mahalanobis_sigma >= susp) {
+        sigHint.textContent = `Above ${susp.toFixed(1)}σ warning threshold`;
+      } else {
+        sigHint.textContent = "Within configured thresholds";
+      }
     }
 
     const ekfEl = $("kpiEkfErr");
@@ -257,10 +415,16 @@
     }
     const latSuffix = st.detect_latency_s != null ? ` (${st.detect_latency_s.toFixed(2)}s)` : "";
     $("kpiReason").textContent = `${st.alert_reason}${latSuffix}`;
+    $("kpiReasonHint").textContent =
+      st.detect_latency_s != null ? `Detected in ${st.detect_latency_s.toFixed(2)} s from trigger` : "Hysteresis state machine";
 
-    $("attackStatusLabel").textContent = `ATTACK: ${s.attack_mode}`;
+    $("attackStatusLabel").textContent = `SIM: ${s.attack_mode}`;
     $("attackStatusLabel").style.color = s.attack_mode === "NONE" ? "#8b9bb0" : "#ef4444";
     $("btnExportIncident").classList.toggle("visible", Boolean(s.has_incident));
+
+    if (state.demoOpen) {
+      renderDemoCard();
+    }
 
     // Highlight active controls
     document.querySelectorAll("[data-attack]").forEach((btn) => {
@@ -921,12 +1085,27 @@
     $("btnFitMap").onclick = fitMap;
 
     // Tabs & overlays
-    $("tabLive").onclick = () => {
+    const clearTopOverlays = () => {
       $("benchOverlay").classList.remove("open");
-      $("tabLive").classList.add("active");
+      $("howOverlay").classList.remove("open");
+      $("tabLive").classList.remove("active");
       $("tabBench").classList.remove("active");
+      $("tabHow").classList.remove("active");
     };
-    $("tabBench").onclick = openBenchTab;
+    $("tabLive").onclick = () => {
+      clearTopOverlays();
+      $("tabLive").classList.add("active");
+    };
+    $("tabHow").onclick = () => {
+      clearTopOverlays();
+      $("howOverlay").classList.add("open");
+      $("tabHow").classList.add("active");
+    };
+    $("btnCloseHow").onclick = () => $("tabLive").click();
+    $("tabBench").onclick = () => {
+      clearTopOverlays();
+      openBenchTab();
+    };
     $("btnCloseBench").onclick = () => $("tabLive").click();
     $("tabMav").onclick = () => {
       const open = $("mavDrawer").classList.toggle("open");
@@ -937,22 +1116,71 @@
       $("tabMav").classList.remove("active");
     };
 
+    // Guided Demo Mode
+    const setDemoOpen = (open) => {
+      state.demoOpen = open;
+      $("demoCard").classList.toggle("open", open);
+      $("tabDemo").classList.toggle("active", open);
+      if (open) {
+        clearTopOverlays();
+        $("tabLive").classList.add("active");
+        renderDemoCard();
+      }
+    };
+    $("tabDemo").onclick = () => setDemoOpen(!state.demoOpen);
+    $("btnExitDemo").onclick = () => setDemoOpen(false);
+    $("btnDemoPrev").onclick = () => {
+      if (state.demoStep > 0) {
+        state.demoStep -= 1;
+        renderDemoCard();
+      }
+    };
+    $("btnDemoNext").onclick = () => {
+      if (state.demoStep < DEMO_STEPS.length - 1) {
+        state.demoStep += 1;
+        renderDemoCard();
+      }
+    };
+    $("btnDemoRestart").onclick = () => {
+      state.demoStep = 0;
+      postJSON("/api/control", { action: "reset" });
+      showFeedback("Demo restarted — simulation reset.");
+      renderDemoCard();
+    };
+
     // Matcher & Blur test
-    $("btnAlgoOrb").onclick = () => postJSON("/api/control", { matcher: "orb" });
-    $("btnAlgoSift").onclick = () => postJSON("/api/control", { matcher: "sift" });
+    $("btnAlgoOrb").onclick = () => {
+      postJSON("/api/control", { matcher: "orb" });
+      showFeedback("Switched visual feature matcher to ORB (fast binary).");
+    };
+    $("btnAlgoSift").onclick = () => {
+      postJSON("/api/control", { matcher: "sift" });
+      showFeedback("Switched visual feature matcher to SIFT (scale/rotation invariant).");
+    };
     $("btnBlurTest").onclick = () => {
       const next = !(state.snap && state.snap.blur_test);
       postJSON("/api/control", { blur_test: next });
+      showFeedback(next ? "Simulated camera blur enabled — observing optical-flow fallback." : "Simulated camera blur disabled.");
     };
 
     // Attack injector bar
     document.querySelectorAll("[data-attack]").forEach((btn) => {
-      btn.onclick = () => postJSON("/api/attack", { mode: btn.dataset.attack });
+      btn.onclick = () => {
+        const mode = btn.dataset.attack;
+        postJSON("/api/attack", { mode });
+        showFeedback(ATTACK_FEEDBACK[mode] || `Simulated ${mode} triggered.`);
+      };
     });
-    $("btnClearAttack").onclick = () => postJSON("/api/attack", { mode: "NONE" });
+    $("btnClearAttack").onclick = () => {
+      postJSON("/api/attack", { mode: "NONE" });
+      showFeedback(ATTACK_FEEDBACK.NONE);
+    };
 
     // Flight deck
-    $("btnPatrol").onclick = () => postJSON("/api/control", { action: "patrol" });
+    $("btnPatrol").onclick = () => {
+      postJSON("/api/control", { action: "patrol" });
+      showFeedback("Resumed automatic waypoint patrol.");
+    };
     $("btnPause").onclick = () => postJSON("/api/control", { action: "toggle_pause" });
     $("btnSpeed").onclick = () => {
       const cur = state.snap ? state.snap.speed_mult : 1;
@@ -963,6 +1191,7 @@
       postJSON("/api/control", { action: "reset" });
       state.follow = true;
       $("btnFollow").classList.add("active");
+      showFeedback("Drone, filter, trails, and detector reset.");
     };
   }
 

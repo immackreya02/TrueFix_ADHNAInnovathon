@@ -24,24 +24,34 @@
       </div>
 
       <div class="status-center">
-        <div class="integrity-pill" id="integrityPill">
+        <div class="integrity-pill" id="integrityPill" title="GPS integrity state produced by the blind Mahalanobis residual detector">
           <span class="integrity-dot"></span>
           <span id="integrityText">NORMAL</span>
         </div>
-        <div class="nav-mode-tag" id="navModeTag">GPS + VISION</div>
+        <div class="nav-mode-tag" id="navModeTag" title="Active navigation source mode">GPS + VISION</div>
       </div>
 
       <div class="topbar-right">
-        <div class="link-metric" title="Backend compute loop throughput (not live hardware camera FPS)">
+        <div class="link-metric" title="Simulated frames processed per second (backend compute loop throughput, not real hardware camera FPS)">
           <span class="ws-dot" id="wsDot"></span><strong id="fpsValue">--</strong> SIM Hz
         </div>
         <div class="tab-group">
-          <button class="tab-btn active" id="tabLive">LIVE OPS</button>
-          <button class="tab-btn" id="tabBench">BENCHMARKS</button>
-          <button class="tab-btn" id="tabMav">MAVLINK</button>
+          <button class="tab-btn active" id="tabLive" title="Live satellite map and telemetry view">LIVE OPS</button>
+          <button class="tab-btn" id="tabDemo" title="Step-by-step guided walkthrough using real backend state">DEMO</button>
+          <button class="tab-btn" id="tabHow" title="How TrueFix compares visual navigation against GPS">HOW IT WORKS</button>
+          <button class="tab-btn" id="tabBench" title="Saved headless evaluation metrics">BENCHMARKS</button>
+          <button class="tab-btn" id="tabMav" title="Inspect live MAVLink UDP telemetry and alert packets">MAVLINK</button>
         </div>
       </div>
     </header>
+
+    <!-- SLIM HUMAN-READABLE STATUS STRIP -->
+    <div class="status-strip" id="statusStrip">
+      <div class="strip-msg" id="statusDesc">
+        GPS measurements are currently consistent with the independent navigation estimate.
+      </div>
+      <div class="strip-feedback" id="actionFeedback"></div>
+    </div>
 
     <!-- MAIN WORKSPACE -->
     <main class="workspace">
@@ -56,37 +66,69 @@
 
         <div class="map-hud-top">
           <div class="hud-chip" id="hudCoords">
-            EST <strong id="hudLat">--</strong>, <strong id="hudLon">--</strong> &nbsp;|&nbsp;
-            HDG <strong id="hudHdg">--°</strong> &nbsp;|&nbsp;
-            ALT <strong id="hudAlt">--m</strong>
+            <span title="Estimated Position (lat/lon computed by TrueFix visual-inertial filter)">EST <strong id="hudLat">--</strong>, <strong id="hudLon">--</strong></span>
+            &nbsp;|&nbsp;
+            <span title="Heading — direction the simulated drone is facing (degrees clockwise from East/map frame)">HDG <strong id="hudHdg">--°</strong></span>
+            &nbsp;|&nbsp;
+            <span title="Altitude — simulated height above the reference ground level">ALT <strong id="hudAlt">--m</strong></span>
           </div>
           <div class="hud-chip map-legend">
-            <span class="leg-item"><span class="leg-swatch est"></span>TRUEFIX</span>
-            <span class="leg-item"><span class="leg-swatch gps"></span>REPORTED GPS</span>
-            <span class="leg-item"><span class="leg-swatch true"></span>ACTUAL</span>
+            <span class="leg-item" title="TrueFix independent visual-inertial estimated position (green chevron & trail)">
+              <span class="leg-swatch est"></span>TRUEFIX EST
+            </span>
+            <span class="leg-item" title="Simulated GPS-reported position (red X marker & dotted trail). Drag it to simulate spoofing.">
+              <span class="leg-swatch gps"></span>SIM GPS
+            </span>
+            <span class="leg-item" title="Simulated reference path used only to evaluate accuracy (not a real-world measurement)">
+              <span class="leg-swatch true"></span>SIM REF
+            </span>
+            <span class="leg-item" title="GPS discrepancy — Euclidean distance between simulated GPS and TrueFix estimate">
+              <span class="leg-swatch tether"></span>DISCREPANCY
+            </span>
           </div>
         </div>
 
         <div class="map-banner" id="alertBanner">
-          <span id="alertBannerText">GPS COMPROMISED — VISUAL FAILOVER ACTIVE</span>
+          <span id="alertBannerText">GNSS ANOMALY DETECTED — ISOLATED &amp; SWITCHED TO VISUAL NAV</span>
           <span class="lat-tag" id="detectLatencyTag">DETECTED -- s</span>
         </div>
 
+        <!-- GUIDED DEMO MODE CARD (OPTIONAL, DOCKED CLEANLY) -->
+        <aside class="demo-card" id="demoCard" aria-live="polite">
+          <div class="panel-head">
+            <span class="panel-title">GUIDED DEMO • <span id="demoStepCount">1 / 6</span></span>
+            <button class="mini-btn" id="btnExitDemo" title="Exit guided demonstration mode">EXIT</button>
+          </div>
+          <div class="demo-body">
+            <div class="demo-title" id="demoTitle">Step 1 — Normal Navigation</div>
+            <p class="demo-text" id="demoText"></p>
+            <div class="demo-live" id="demoLive"></div>
+            <div class="demo-actions">
+              <button class="mini-btn active" id="btnDemoAction" style="display:none;"></button>
+            </div>
+          </div>
+          <div class="demo-foot">
+            <button class="mini-btn" id="btnDemoPrev">PREV</button>
+            <button class="mini-btn" id="btnDemoRestart">RESTART</button>
+            <button class="mini-btn active" id="btnDemoNext">NEXT</button>
+          </div>
+        </aside>
+
         <div class="map-hud-bottom">
           <div class="hud-chip">
-            CLICK: <strong>FLY</strong> &nbsp;•&nbsp; DRAG RED GPS: <strong>SPOOF</strong> &nbsp;•&nbsp; WASD: <strong>STEER</strong> &nbsp;•&nbsp; WHEEL: <strong>ZOOM</strong>
+            CLICK: <strong>FLY</strong> &nbsp;•&nbsp; DRAG RED GPS: <strong>SIM SPOOF</strong> &nbsp;•&nbsp; WASD/ARROWS: <strong>STEER</strong> &nbsp;•&nbsp; WHEEL: <strong>ZOOM</strong>
           </div>
           <div class="map-tools">
-            <button class="map-tool-btn" id="btnRiskMap" title="Toggle pre-flight visual-navigation blind-spot overlay">RISK MAP</button>
-            <button class="map-tool-btn active" id="btnFollow" title="Follow drone camera">FOLLOW</button>
-            <button class="map-tool-btn" id="btnZoomIn" title="Zoom in">+</button>
-            <button class="map-tool-btn" id="btnZoomOut" title="Zoom out">−</button>
-            <button class="map-tool-btn" id="btnFitMap" title="Fit entire map">FIT</button>
+            <button class="map-tool-btn" id="btnRiskMap" title="Toggle pre-flight visual-navigation blind-spot heatmap (relative heuristic with absolute floor)">RISK MAP</button>
+            <button class="map-tool-btn active" id="btnFollow" title="Keep map camera centered on the TrueFix estimate">FOLLOW</button>
+            <button class="map-tool-btn" id="btnZoomIn" title="Zoom in on satellite map">+</button>
+            <button class="map-tool-btn" id="btnZoomOut" title="Zoom out on satellite map">−</button>
+            <button class="map-tool-btn" id="btnFitMap" title="Fit the entire offline satellite map in view">FIT</button>
           </div>
         </div>
 
-        <div class="risk-legend" id="riskLegend">
-          <span class="leg-item"><span class="risk-dot safe"></span>SAFE <strong id="riskSafePct">--%</strong></span>
+        <div class="risk-legend" id="riskLegend" title="Sector-wide breakdown of 75 m cells (distinct from the single current cell score on the right)">
+          <span class="leg-item"><span class="risk-dot safe"></span>SECTOR SAFE <strong id="riskSafePct">--%</strong></span>
           <span class="leg-item"><span class="risk-dot caution"></span>CAUTION <strong id="riskCautionPct">--%</strong></span>
           <span class="leg-item"><span class="risk-dot blind"></span>BLIND <strong id="riskBlindPct">--%</strong></span>
         </div>
@@ -106,20 +148,20 @@
         <!-- Panel 1: Live Camera <-> Satellite Match -->
         <section class="panel">
           <div class="panel-head">
-            <span class="panel-title">VISUAL TERRAIN LOCK</span>
+            <span class="panel-title" title="Matches downward simulated camera frame against locally cached satellite imagery">VISUAL TERRAIN LOCK</span>
             <div class="panel-actions">
-              <button class="mini-btn active" id="btnAlgoOrb">ORB</button>
-              <button class="mini-btn" id="btnAlgoSift">SIFT</button>
-              <button class="mini-btn warn" id="btnBlurTest" title="Simulate camera blur/fog to verify Optical Flow fallback">BLUR</button>
+              <button class="mini-btn active" id="btnAlgoOrb" title="ORB — Fast binary visual feature matching algorithm (higher SIM Hz)">ORB</button>
+              <button class="mini-btn" id="btnAlgoSift" title="SIFT — Scale-Invariant Feature Transform (higher robustness, slower CPU)">SIFT</button>
+              <button class="mini-btn warn" id="btnBlurTest" title="Simulate heavy camera blur to observe automatic fallback to optical flow">BLUR</button>
             </div>
           </div>
           <div class="preview-wrap">
-            <img id="matchPreview" alt="Drone camera to offline satellite keypoint match preview" />
+            <img id="matchPreview" alt="Simulated drone camera frame matched against offline satellite map" />
           </div>
           <div class="preview-meta">
-            <span class="src-badge" id="visualSourceBadge">MAP LOCK</span>
-            <span id="inlierText">0 inliers • -- ms</span>
-            <div class="conf-bar-wrap" title="Heuristic match quality index (inlier count & ratio), not a calibrated probability">
+            <span class="src-badge" id="visualSourceBadge" title="Current visual tracking method">MAP LOCK</span>
+            <span id="inlierText" title="Higher is better — matched visual landmarks passing RANSAC geometry check & matcher runtime">0 inliers • -- ms</span>
+            <div class="conf-bar-wrap" title="Heuristic match quality index (0–1) built from inlier count and inlier ratio — NOT a calibrated probability">
               <span id="confText">Q:0.00</span>
               <div class="conf-track"><div class="conf-fill" id="confFill"></div></div>
             </div>
@@ -129,7 +171,7 @@
         <!-- Panel 2: Mahalanobis Innovation Residual Chart -->
         <section class="panel">
           <div class="panel-head">
-            <span class="panel-title">MAHALANOBIS RESIDUAL (σ)</span>
+            <span class="panel-title" title="Statistical discrepancy (σ) between reported GPS and the independent Kalman filter estimate. Higher indicates greater conflict.">GPS CONSISTENCY RESIDUAL (σ)</span>
             <span class="panel-title" id="chartPeakLabel" style="color:#e6edf3;">0.00 σ</span>
           </div>
           <div class="chart-wrap">
@@ -142,38 +184,95 @@
           <div class="panel-head">
             <span class="panel-title">INTEGRITY TELEMETRY</span>
             <div class="panel-actions">
-              <span class="panel-title" id="attackStatusLabel">ATTACK: NONE</span>
-              <a class="mini-btn export-btn" id="btnExportIncident" href="/api/incident/export" download title="Download SHA-256 signed incident JSON">EXPORT JSON</a>
+              <span class="panel-title" id="attackStatusLabel">SIM: NONE</span>
+              <a class="mini-btn export-btn" id="btnExportIncident" href="/api/incident/export" download title="Download SHA-256 signed forensic incident JSON snapshot">EXPORT JSON</a>
             </div>
           </div>
           <div class="kpi-grid">
-            <div class="kpi-cell">
+            <div class="kpi-cell" title="Euclidean distance (metres) between simulated GPS and TrueFix visual-inertial estimate. Lower is better during normal flight.">
               <div class="kpi-label">GPS DISCREPANCY</div>
               <div class="kpi-val ok" id="kpiGpsErr">0.0<span class="kpi-unit">m</span></div>
+              <div class="kpi-hint">Lower is better • GPS vs est.</div>
             </div>
-            <div class="kpi-cell">
-              <div class="kpi-label">RESIDUAL SCORE</div>
+            <div class="kpi-cell" title="Mahalanobis innovation residual (σ): distance normalized by filter + nominal GPS uncertainty. Lower means closer agreement.">
+              <div class="kpi-label">GPS CONSISTENCY (σ)</div>
               <div class="kpi-val ok" id="kpiSigma">0.00<span class="kpi-unit">σ</span></div>
+              <div class="kpi-hint" id="kpiSigmaHint">Within configured thresholds</div>
             </div>
-            <div class="kpi-cell">
-              <div class="kpi-label">TRUEFIX ERROR</div>
+            <div class="kpi-cell" title="Estimation error (metres) vs the simulated reference position. Available ONLY in simulation — not a real-world measurement.">
+              <div class="kpi-label">EST. ERROR (SIM)</div>
               <div class="kpi-val ok" id="kpiEkfErr">0.0<span class="kpi-unit">m</span></div>
+              <div class="kpi-hint">Lower is better • vs sim ref</div>
             </div>
-            <div class="kpi-cell">
+            <div class="kpi-cell" title="Optical-flow tracked Lucas–Kanade corners / RANSAC-verified satellite match inliers. Higher is generally stronger.">
               <div class="kpi-label">FLOW / INLIERS</div>
               <div class="kpi-val" id="kpiTrackers">0 / 0</div>
+              <div class="kpi-hint">Higher is better • LK / match</div>
             </div>
-            <div class="kpi-cell">
-              <div class="kpi-label" title="Relative heuristic score of current 75m cell with absolute texture floor">CELL TERRAIN</div>
+            <div class="kpi-cell" title="Relative heuristic score (0–1, with absolute texture floor) for the single 75 m cell directly under the aircraft. Distinct from overall sector percentages.">
+              <div class="kpi-label">CELL TERRAIN (75m)</div>
               <div class="kpi-val small" id="kpiTerrain">SAFE • 0.00</div>
+              <div class="kpi-hint">Local cell • heuristic index</div>
             </div>
-            <div class="kpi-cell">
-              <div class="kpi-label">STATUS / REASON</div>
+            <div class="kpi-cell" title="Current detector reason code and elapsed detection latency (seconds) from simulated disturbance start.">
+              <div class="kpi-label">DETECTOR REASON</div>
               <div class="kpi-val small" id="kpiReason">OK</div>
+              <div class="kpi-hint" id="kpiReasonHint">Hysteresis state machine</div>
             </div>
           </div>
         </section>
       </aside>
+
+      <!-- HOW TRUEFIX WORKS OVERLAY -->
+      <section class="overlay-panel" id="howOverlay">
+        <div class="overlay-header">
+          <div>
+            <h2>HOW TRUEFIX WORKS</h2>
+            <div class="overlay-sub">Offline visual-inertial navigation compared independently against incoming GPS</div>
+          </div>
+          <button class="ctrl-btn" id="btnCloseHow">BACK TO LIVE OPS</button>
+        </div>
+        <div class="how-flow">
+          <div class="how-step">
+            <span class="how-num">01</span>
+            <h3>Simulated Drone</h3>
+            <p>Flies over the cached satellite map and produces a downward camera frame (rotated, slightly noisy, lighting-shifted).</p>
+          </div>
+          <div class="how-arrow">→</div>
+          <div class="how-step">
+            <span class="how-num">02</span>
+            <h3>Map Matching</h3>
+            <p>Matches camera corners against a local map crop using <code>ORB</code> or <code>SIFT</code> and <code>RANSAC</code> geometry checks.</p>
+          </div>
+          <div class="how-arrow">→</div>
+          <div class="how-step">
+            <span class="how-num">03</span>
+            <h3>Optical Flow</h3>
+            <p>If frames blur or lack landmarks, Lucas–Kanade optical flow tracks short-term motion between consecutive frames.</p>
+          </div>
+          <div class="how-arrow">→</div>
+          <div class="how-step">
+            <span class="how-num">04</span>
+            <h3>Independent Filter</h3>
+            <p>A linear 2D Kalman filter fuses visual and flow updates. GPS is never fed into this state estimate.</p>
+          </div>
+          <div class="how-arrow">→</div>
+          <div class="how-step">
+            <span class="how-num">05</span>
+            <h3>Compare vs GPS</h3>
+            <p>Computes GPS discrepancy (m) and normalized Mahalanobis residual (σ) against the independent estimate.</p>
+          </div>
+          <div class="how-arrow">→</div>
+          <div class="how-step">
+            <span class="how-num">06</span>
+            <h3>Integrity Alert</h3>
+            <p>Persistent anomalies or blackouts trigger failover, MAVLink alerts, and a SHA-256 signed incident JSON export.</p>
+          </div>
+        </div>
+        <div class="how-note">
+          <strong>Simulation honesty note:</strong> Attack buttons and the dashed <code>SIM REF</code> line exist solely for controlled software evaluation—they do not emit real RF signals or represent real-world flight telemetry. A high residual indicates <em>statistical conflict</em> between GPS and visual navigation, not definitive proof of malicious intent.
+        </div>
+      </section>
 
       <!-- BENCHMARK OVERLAY VIEW -->
       <section class="overlay-panel" id="benchOverlay">
@@ -191,20 +290,20 @@
     <!-- BOTTOM CONTROL DECK -->
     <footer class="control-deck">
       <div class="deck-group">
-        <span class="deck-label">ATTACK INJECTOR</span>
-        <button class="ctrl-btn attack" data-attack="JUMP">Jump +120m</button>
-        <button class="ctrl-btn attack" data-attack="SLOW_DRIFT">Slow Drift 3.5</button>
-        <button class="ctrl-btn attack" data-attack="BLACKOUT">Blackout</button>
-        <button class="ctrl-btn attack" data-attack="JAM_NOISE">Jam Noise</button>
-        <button class="ctrl-btn clear" id="btnClearAttack">Clear Attack</button>
+        <span class="deck-label" title="Simulated GNSS disturbances only — no real RF signals are transmitted">SIM DISTURBANCE</span>
+        <button class="ctrl-btn attack" data-attack="JUMP" title="Simulates a sudden GPS position displacement (+120 m). Does not generate real RF interference.">Jump +120m</button>
+        <button class="ctrl-btn attack" data-attack="SLOW_DRIFT" title="Simulates gradual GPS position deviation (3.5 m/s). Does not generate real RF interference.">Slow Drift 3.5</button>
+        <button class="ctrl-btn attack" data-attack="BLACKOUT" title="Simulates temporary GPS signal unavailability.">Blackout</button>
+        <button class="ctrl-btn attack" data-attack="JAM_NOISE" title="Simulates highly noisy GPS measurements.">Jam Noise</button>
+        <button class="ctrl-btn clear" id="btnClearAttack" title="Clears the injected simulation disturbance and monitors recovery">Clear Attack</button>
       </div>
 
       <div class="deck-group">
         <span class="deck-label">FLIGHT</span>
-        <button class="ctrl-btn" id="btnPatrol">Auto Patrol</button>
-        <button class="ctrl-btn" id="btnPause">Pause</button>
-        <button class="ctrl-btn" id="btnSpeed">1× Speed</button>
-        <button class="ctrl-btn" id="btnReset">Reset</button>
+        <button class="ctrl-btn" id="btnPatrol" title="Resume automatic waypoint patrol loop">Auto Patrol</button>
+        <button class="ctrl-btn" id="btnPause" title="Pause or resume the simulation loop">Pause</button>
+        <button class="ctrl-btn" id="btnSpeed" title="Toggle simulation speed multiplier">1× Speed</button>
+        <button class="ctrl-btn" id="btnReset" title="Reset drone, filter, trails, and detector state">Reset</button>
       </div>
     </footer>
   </div>
