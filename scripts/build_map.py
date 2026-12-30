@@ -57,7 +57,7 @@ def meters_per_pixel_at_lat(lat: float, zoom: int) -> float:
 
 
 def fetch_esri_mosaic(
-    lat: float, lon: float, zoom: int, cols: int, rows: int
+    lat: float, lon: float, zoom: int, cols: int, rows: int, name: str | None = None
 ) -> tuple[Image.Image, dict]:
     cx, cy = latlon_to_tile_float(lat, lon, zoom)
     start_x = int(math.floor(cx - cols / 2.0))
@@ -83,8 +83,9 @@ def fetch_esri_mosaic(
     center_lat, center_lon = tile_float_to_latlon(start_x + cols / 2.0, start_y + rows / 2.0, zoom)
     mpp = meters_per_pixel_at_lat(center_lat, zoom)
 
+    map_name = name or f"Offline Satellite Mosaic ({center_lat:.4f}, {center_lon:.4f})"
     meta = {
-        "name": "Virudhunagar Offline Satellite Mosaic",
+        "name": map_name,
         "source": "esri_world_imagery",
         "attribution": "Esri, Maxar, Earthstar Geographics, and the GIS User Community",
         "zoom": zoom,
@@ -213,7 +214,7 @@ def generate_synthetic_mosaic(
     half_h_deg = (height * mpp / 2.0) / 110574.0
 
     meta = {
-        "name": "Virudhunagar Synthetic Aerial Ortho-Map (Fallback)",
+        "name": f"Synthetic Aerial Ortho-Map ({lat:.4f}, {lon:.4f})",
         "source": "synthetic_fallback",
         "attribution": "Procedural aerial map — swap anytime with scripts/build_map.py",
         "zoom": 17,
@@ -239,6 +240,7 @@ def main() -> None:
     parser.add_argument("--zoom", type=int, default=DEFAULT_ZOOM)
     parser.add_argument("--cols", type=int, default=DEFAULT_COLS)
     parser.add_argument("--rows", type=int, default=DEFAULT_ROWS)
+    parser.add_argument("--name", type=str, default=None, help="Optional display name saved into map_meta.json.")
     parser.add_argument("--synthetic", action="store_true", help="Force synthetic fallback map.")
     args = parser.parse_args()
 
@@ -251,16 +253,20 @@ def main() -> None:
     if args.synthetic:
         print("Generating synthetic calibrated aerial ortho-map...")
         mosaic, meta = generate_synthetic_mosaic(args.lat, args.lon)
+        if args.name:
+            meta["name"] = args.name
     else:
         print(
             f"Downloading Esri World Imagery mosaic around ({args.lat}, {args.lon}) "
             f"zoom={args.zoom} ({args.cols}x{args.rows} tiles)..."
         )
         try:
-            mosaic, meta = fetch_esri_mosaic(args.lat, args.lon, args.zoom, args.cols, args.rows)
+            mosaic, meta = fetch_esri_mosaic(args.lat, args.lon, args.zoom, args.cols, args.rows, name=args.name)
         except Exception as exc:
             print(f"Tile download failed ({exc}). Falling back to synthetic aerial map.")
             mosaic, meta = generate_synthetic_mosaic(args.lat, args.lon)
+            if args.name:
+                meta["name"] = args.name
 
     mosaic.save(map_path, format="PNG", optimize=True)
     meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")

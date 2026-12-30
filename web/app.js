@@ -100,8 +100,8 @@
     const metaRes = await fetch("/api/meta");
     state.meta = await metaRes.json();
 
-    $("sectorLabel").textContent =
-      `${(state.meta.map.source === "esri_world_imagery" ? "VIRUDHUNAGAR SAT" : "SYNTHETIC SECTOR")} • ${state.meta.map.meters_per_px.toFixed(2)} m/px`;
+    const mapName = (state.meta.map.name || "OFFLINE SECTOR").replace(/\s*Offline Satellite Mosaic\s*/i, "").trim() || "OFFLINE SECTOR";
+    $("sectorLabel").textContent = `${mapName.toUpperCase()} • ${state.meta.map.meters_per_px.toFixed(2)} m/px`;
     $("mavTargetLabel").textContent = state.meta.mavlink_target;
 
     state.mapImg.onload = () => {
@@ -704,9 +704,12 @@
       })
       .join("");
 
+    const benchMapName = (data.map_name || (state.meta && state.meta.map.name) || "OFFLINE MAP").toUpperCase();
+    $("benchSubtitle").textContent = `Headless blind detection runs over ${data.map_name || "cached offline satellite mosaic"}`;
+
     wrap.innerHTML = `<div class="bench-grid">
       <div class="bench-card">
-        <div class="panel-title" style="margin-bottom:10px;">SCENARIO METRICS (VIRUDHUNAGAR OFFLINE MAP)</div>
+        <div class="panel-title" style="margin-bottom:10px;">SCENARIO METRICS (${benchMapName})</div>
         <table class="bench-table">
           <thead><tr><th>SCENARIO</th><th>FALSE ALARM</th><th>DETECT</th><th>RECOVER</th><th>EKF RMSE</th><th>FPS</th></tr></thead>
           <tbody>${rows}</tbody>
