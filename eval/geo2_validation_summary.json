@@ -1,0 +1,58 @@
+{
+  "generated_at": "2026-12-30 06:02 UTC",
+  "note": "Zero parameter retuning applied relative to primary Virudhunagar configuration.",
+  "map": {
+    "name": "Rameswaram Coastal Mixed Sector",
+    "source": "esri_world_imagery",
+    "attribution": "Esri, Maxar, Earthstar Geographics, and the GIS User Community",
+    "zoom": 17,
+    "width_px": 1536,
+    "height_px": 1024,
+    "center_lat": 9.2891753,
+    "center_lon": 79.3103027,
+    "nw_lat": 9.2945963,
+    "nw_lon": 79.302063,
+    "se_lat": 9.2837541,
+    "se_lon": 79.3185425,
+    "meters_per_px": 1.17867,
+    "width_m": 1810.44,
+    "height_m": 1206.96
+  },
+  "terrain_risk": {
+    "score_type": "relative_heuristic_with_absolute_floor",
+    "cell_px": 64,
+    "cell_m": 75.4,
+    "rows": 16,
+    "cols": 24,
+    "safe_thresh": 0.52,
+    "caution_thresh": 0.28,
+    "safe_pct": 68.0,
+    "caution_pct": 22.9,
+    "blind_spot_pct": 9.1,
+    "mean_readiness": 0.595,
+    "min_readiness": 0.008,
+    "max_readiness": 0.944
+  },
+  "algorithms": {
+    "orb": {
+      "frames": 80,
+      "lock_rate_pct": 100.0,
+      "mean_err_m": 0.28,
+      "max_err_m": 0.57,
+      "avg_inliers": 73.7,
+      "avg_latency_ms": 38.8,
+      "false_alarm_pct": 0.0,
+      "jump_detect_latency_s": 0.8
+    },
+    "sift": {
+      "frames": 80,
+      "lock_rate_pct": 100.0,
+      "mean_err_m": 0.09,
+      "max_err_m": 0.16,
+      "avg_inliers": 81.8,
+      "avg_latency_ms": 127.4,
+      "false_alarm_pct": 0.0,
+      "jump_detect_latency_s": 0.8
+    }
+  }
+}
