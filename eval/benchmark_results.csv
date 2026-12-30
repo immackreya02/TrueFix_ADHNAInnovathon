@@ -1,0 +1,6 @@
+scenario,attack_mode,frames,match_rate_pct,false_alarm_pct,detect_latency_s,drift_at_detect_m,recover_latency_s,ekf_rmse_m,ekf_max_err_m,avg_fps,final_state
+NORMAL_JITTER,NONE,60,100.0,0.0,,,,0.87,2.25,11.3,NORMAL
+JUMP_120M,JUMP,80,100.0,0.0,0.8,117.5,3.2,0.76,2.25,10.7,NORMAL
+SLOW_DRIFT_3.5,SLOW_DRIFT,100,100.0,0.0,7.4,30.9,2.8,0.69,2.25,8.5,NORMAL
+BLACKOUT,BLACKOUT,80,100.0,0.0,0.6,,2.8,0.76,2.25,7.2,NORMAL
+JAM_NOISE,JAM_NOISE,80,100.0,0.0,1.8,34.0,2.6,0.76,2.25,7.3,NORMAL

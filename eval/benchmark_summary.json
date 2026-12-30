@@ -1,0 +1,79 @@
+{
+  "available": true,
+  "generated_at": "2026-12-30 04:13 UTC",
+  "algorithm": "orb",
+  "map_name": "Virudhunagar Offline Satellite Mosaic",
+  "meters_per_px": 1.17765,
+  "scenarios": [
+    {
+      "scenario": "NORMAL_JITTER",
+      "attack_mode": "NONE",
+      "frames": 60,
+      "match_rate_pct": 100.0,
+      "false_alarm_pct": 0.0,
+      "detect_latency_s": null,
+      "drift_at_detect_m": null,
+      "recover_latency_s": null,
+      "ekf_rmse_m": 0.87,
+      "ekf_max_err_m": 2.25,
+      "avg_fps": 11.3,
+      "final_state": "NORMAL"
+    },
+    {
+      "scenario": "JUMP_120M",
+      "attack_mode": "JUMP",
+      "frames": 80,
+      "match_rate_pct": 100.0,
+      "false_alarm_pct": 0.0,
+      "detect_latency_s": 0.8,
+      "drift_at_detect_m": 117.5,
+      "recover_latency_s": 3.2,
+      "ekf_rmse_m": 0.76,
+      "ekf_max_err_m": 2.25,
+      "avg_fps": 10.7,
+      "final_state": "NORMAL"
+    },
+    {
+      "scenario": "SLOW_DRIFT_3.5",
+      "attack_mode": "SLOW_DRIFT",
+      "frames": 100,
+      "match_rate_pct": 100.0,
+      "false_alarm_pct": 0.0,
+      "detect_latency_s": 7.4,
+      "drift_at_detect_m": 30.9,
+      "recover_latency_s": 2.8,
+      "ekf_rmse_m": 0.69,
+      "ekf_max_err_m": 2.25,
+      "avg_fps": 8.5,
+      "final_state": "NORMAL"
+    },
+    {
+      "scenario": "BLACKOUT",
+      "attack_mode": "BLACKOUT",
+      "frames": 80,
+      "match_rate_pct": 100.0,
+      "false_alarm_pct": 0.0,
+      "detect_latency_s": 0.6,
+      "drift_at_detect_m": null,
+      "recover_latency_s": 2.8,
+      "ekf_rmse_m": 0.76,
+      "ekf_max_err_m": 2.25,
+      "avg_fps": 7.2,
+      "final_state": "NORMAL"
+    },
+    {
+      "scenario": "JAM_NOISE",
+      "attack_mode": "JAM_NOISE",
+      "frames": 80,
+      "match_rate_pct": 100.0,
+      "false_alarm_pct": 0.0,
+      "detect_latency_s": 1.8,
+      "drift_at_detect_m": 34.0,
+      "recover_latency_s": 2.6,
+      "ekf_rmse_m": 0.76,
+      "ekf_max_err_m": 2.25,
+      "avg_fps": 7.3,
+      "final_state": "NORMAL"
+    }
+  ]
+}
