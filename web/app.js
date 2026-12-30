@@ -172,14 +172,14 @@
     $("navModeTag").textContent = st.nav_mode;
     $("fpsValue").textContent = s.fps.toFixed(1);
 
-    // Alert banner
+    // Alert banner (honest anomaly wording — residual proves conflict, not malicious intent)
     const banner = $("alertBanner");
     if (st.state === "GPS_COMPROMISED") {
       banner.classList.add("visible");
       $("alertBannerText").textContent =
         st.alert_reason === "GPS_BLACKOUT"
-          ? "GPS SIGNAL LOST — VISUAL-INERTIAL FAILOVER ACTIVE"
-          : "GPS SPOOF DETECTED — ISOLATED & SWITCHED TO VISUAL NAV";
+          ? "GNSS SIGNAL LOST — VISUAL-INERTIAL FAILOVER ACTIVE"
+          : "GNSS ANOMALY DETECTED — ISOLATED & SWITCHED TO VISUAL NAV";
       $("detectLatencyTag").textContent =
         st.detect_latency_s != null ? `CAUGHT IN ${st.detect_latency_s.toFixed(2)}s` : "FAILOVER LOCKED";
     } else {
@@ -211,19 +211,20 @@
 
     $("inlierText").textContent = `${s.inliers} inliers • ${s.matcher_latency_ms.toFixed(0)} ms`;
     const confPct = Math.round(s.confidence * 100);
-    $("confText").textContent = `${confPct}%`;
+    $("confText").textContent = `Q:${s.confidence.toFixed(2)}`;
     const fill = $("confFill");
     fill.style.width = `${confPct}%`;
     fill.style.background = confPct >= 50 ? "#22c55e" : confPct >= 20 ? "#f59e0b" : "#ef4444";
 
-    // Chart readout
-    $("chartPeakLabel").textContent = `${st.mahalanobis_sigma.toFixed(2)} σ`;
+    // Chart readout (explicitly show NO FIX during signal loss instead of fake sigma)
+    $("chartPeakLabel").textContent =
+      st.mahalanobis_sigma != null ? `${st.mahalanobis_sigma.toFixed(2)} σ` : "NO FIX";
     $("chartPeakLabel").style.color =
       st.state === "GPS_COMPROMISED" ? "#ef4444" : st.state === "SUSPECT" ? "#f59e0b" : "#e6edf3";
 
     // KPI grid
     const gpsErrEl = $("kpiGpsErr");
-    if (s.positions.gps_px === null) {
+    if (st.error_m == null || s.positions.gps_px === null) {
       gpsErrEl.innerHTML = `NO FIX`;
       gpsErrEl.className = "kpi-val crit";
     } else {
@@ -233,9 +234,14 @@
     }
 
     const sigEl = $("kpiSigma");
-    sigEl.innerHTML = `${st.mahalanobis_sigma.toFixed(2)}<span class="kpi-unit">σ</span>`;
-    sigEl.className =
-      st.state === "GPS_COMPROMISED" ? "kpi-val crit" : st.state === "SUSPECT" ? "kpi-val warn" : "kpi-val ok";
+    if (st.mahalanobis_sigma == null) {
+      sigEl.innerHTML = `N/A`;
+      sigEl.className = "kpi-val crit";
+    } else {
+      sigEl.innerHTML = `${st.mahalanobis_sigma.toFixed(2)}<span class="kpi-unit">σ</span>`;
+      sigEl.className =
+        st.state === "GPS_COMPROMISED" ? "kpi-val crit" : st.state === "SUSPECT" ? "kpi-val warn" : "kpi-val ok";
+    }
 
     const ekfEl = $("kpiEkfErr");
     ekfEl.innerHTML = `${s.positions.ekf_true_err_m.toFixed(2)}<span class="kpi-unit">m</span>`;
@@ -246,7 +252,7 @@
     if (tr) {
       const trEl = $("kpiTerrain");
       const label = tr.zone === "BLIND_SPOT" ? "BLIND SPOT" : tr.zone;
-      trEl.textContent = `${label} • ${tr.pct}%`;
+      trEl.textContent = `${label} • ${tr.score.toFixed(2)}`;
       trEl.className = `kpi-val small ${tr.zone === "SAFE" ? "ok" : tr.zone === "CAUTION" ? "warn" : "crit"}`;
     }
     const latSuffix = st.detect_latency_s != null ? ` (${st.detect_latency_s.toFixed(2)}s)` : "";
@@ -440,7 +446,7 @@
       const [gpsX, gpsY] = mapToScreen(s.positions.gps_px[0], s.positions.gps_px[1], vw, vh);
       const errM = s.status.error_m;
 
-      if (errM > 6) {
+      if (errM != null && errM > 6) {
         ctx.save();
         ctx.beginPath();
         ctx.moveTo(estX, estY);
@@ -583,7 +589,7 @@
 
     let maxY = Math.max(8.5, comp + 3.0);
     for (const p of hist) {
-      if (p.sigma > maxY) maxY = Math.min(35, Math.ceil(p.sigma + 2));
+      if (p.sigma != null && p.sigma > maxY) maxY = Math.min(35, Math.ceil(p.sigma + 2));
     }
 
     const yOf = (val) => pad.t + ch - Math.min(1, Math.max(0, val / maxY)) * ch;
@@ -629,7 +635,7 @@
       ctx.restore();
     };
     drawThresh(susp, "rgba(245, 158, 11, 0.75)", `SUSPECT ${susp.toFixed(1)}σ`);
-    drawThresh(comp, "rgba(239, 68, 68, 0.85)", `SPOOF ${comp.toFixed(1)}σ`);
+    drawThresh(comp, "rgba(239, 68, 68, 0.85)", `ANOMALY ${comp.toFixed(1)}σ`);
 
     if (hist.length < 2) return;
 
@@ -637,14 +643,32 @@
     const xOf = (idx) => pad.l + (idx / Math.max(1, nMax - 1)) * cw;
     const startOffset = nMax - hist.length;
 
-    // Raw sigma line
+    // Shade signal-loss blackout bands explicitly instead of plotting synthetic sigma values
+    const colW = Math.max(1.5, cw / nMax);
+    ctx.fillStyle = "rgba(239, 68, 68, 0.20)";
+    hist.forEach((p, i) => {
+      if (p.sigma == null) {
+        ctx.fillRect(xOf(startOffset + i) - colW * 0.5, pad.t, colW + 0.5, ch);
+      }
+    });
+
+    // Raw sigma line (breaks cleanly across null blackout gaps)
     ctx.save();
     ctx.beginPath();
+    let drawing = false;
     hist.forEach((p, i) => {
+      if (p.sigma == null) {
+        drawing = false;
+        return;
+      }
       const x = xOf(startOffset + i);
       const y = yOf(p.sigma);
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+      if (!drawing) {
+        ctx.moveTo(x, y);
+        drawing = true;
+      } else {
+        ctx.lineTo(x, y);
+      }
     });
     const curState = snap.status.state;
     ctx.strokeStyle =
@@ -652,13 +676,22 @@
     ctx.lineWidth = 1.6;
     ctx.stroke();
 
-    // Rolling window mean line
+    // Rolling window mean line (breaks cleanly across null samples)
     ctx.beginPath();
+    drawing = false;
     hist.forEach((p, i) => {
+      if (p.window_sigma == null) {
+        drawing = false;
+        return;
+      }
       const x = xOf(startOffset + i);
       const y = yOf(p.window_sigma);
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+      if (!drawing) {
+        ctx.moveTo(x, y);
+        drawing = true;
+      } else {
+        ctx.lineTo(x, y);
+      }
     });
     ctx.strokeStyle = "rgba(230, 237, 243, 0.7)";
     ctx.lineWidth = 1.1;

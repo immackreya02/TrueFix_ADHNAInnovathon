@@ -72,9 +72,9 @@ def run_scenario(
         gps = injector.apply(cam.true_x_m, cam.true_y_m, dt_s)
         if gps.available and gps.x_m is not None and gps.y_m is not None:
             err_m, sigma = ekf.gps_innovation(gps.x_m, gps.y_m, gps_sigma_m=4.5)
-            status = detector.update(True, err_m, sigma)
+            status = detector.update(True, err_m, sigma, visual_pos_std_m=ekf.pos_std_m)
         else:
-            status = detector.update(False, 0.0, 7.5)
+            status = detector.update(False, None, None, visual_pos_std_m=ekf.pos_std_m)
 
         ex, ey = ekf.position
         ekf_errs.append(math.hypot(ex - cam.true_x_m, ey - cam.true_y_m))

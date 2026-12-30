@@ -328,7 +328,7 @@ class VisualMatcher:
         cv2.rectangle(canvas, (left_w + 1, 0), (left_w + 128, 22), (11, 15, 20), -1)
         cv2.putText(
             canvas,
-            f"MAP LOCK {int(confidence * 100)}%",
+            f"LOCK Q:{confidence:.2f}",
             (left_w + 8, 15),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.42,

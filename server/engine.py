@@ -195,14 +195,15 @@ class TrueFixEngine:
 
         # 3. Synthesize GPS (benign jitter or live injected attack) & evaluate blindly
         gps = self.injector.apply(cam.true_x_m, cam.true_y_m, dt_s)
+        pos_std_m = self.ekf.pos_std_m
         if gps.available and gps.x_m is not None and gps.y_m is not None:
             err_m, sigma = self.ekf.gps_innovation(gps.x_m, gps.y_m, gps_sigma_m=self.gps_nominal_sigma_m)
-            status = self.detector.update(True, err_m, sigma)
+            status = self.detector.update(True, err_m, sigma, visual_pos_std_m=pos_std_m)
             gps_px_x, gps_px_y = self.map_engine.meters_to_px(gps.x_m, gps.y_m)
             gps_lat, gps_lon = self.map_engine.meters_to_latlon(gps.x_m, gps.y_m)
             self.gps_trail.append([round(gps_px_x, 1), round(gps_px_y, 1)])
         else:
-            status = self.detector.update(False, 0.0, 7.5)
+            status = self.detector.update(False, None, None, visual_pos_std_m=pos_std_m)
             gps_px_x, gps_px_y = None, None
             gps_lat, gps_lon = None, None
 
@@ -241,9 +242,10 @@ class TrueFixEngine:
         self.residual_history.append(
             {
                 "t": round(t, 1),
-                "sigma": round(status.mahalanobis_sigma, 2),
-                "window_sigma": round(status.window_mean_sigma, 2),
-                "error_m": round(status.error_m, 1),
+                "sigma": round(status.mahalanobis_sigma, 2) if status.mahalanobis_sigma is not None else None,
+                "window_sigma": round(status.window_mean_sigma, 2) if status.window_mean_sigma is not None else None,
+                "error_m": round(status.error_m, 1) if status.error_m is not None else None,
+                "gps_available": gps.available,
                 "state": status.state,
             }
         )
@@ -299,10 +301,15 @@ class TrueFixEngine:
                 "nav_mode": status.nav_mode,
                 "alert_reason": status.alert_reason,
                 "gps_trusted": status.gps_trusted,
-                "error_m": round(status.error_m, 1),
-                "mahalanobis_sigma": round(status.mahalanobis_sigma, 2),
-                "window_mean_sigma": round(status.window_mean_sigma, 2),
+                "error_m": round(status.error_m, 1) if status.error_m is not None else None,
+                "mahalanobis_sigma": (
+                    round(status.mahalanobis_sigma, 2) if status.mahalanobis_sigma is not None else None
+                ),
+                "window_mean_sigma": (
+                    round(status.window_mean_sigma, 2) if status.window_mean_sigma is not None else None
+                ),
                 "detect_latency_s": self.last_detected_latency_s,
+                "gps_reported_sigma_m": round(gps.noise_sigma_m, 1) if gps.available else None,
             },
             "thresholds": {
                 "suspect_sigma": self.detector.suspect_sigma,
@@ -356,9 +363,13 @@ class TrueFixEngine:
             "alert_reason": status.alert_reason,
             "nav_mode": status.nav_mode,
             "detect_latency_s": self.last_detected_latency_s,
-            "gps_error_m": round(status.error_m, 2),
-            "mahalanobis_sigma": round(status.mahalanobis_sigma, 3),
-            "window_mean_sigma": round(status.window_mean_sigma, 3),
+            "gps_error_m": round(status.error_m, 2) if status.error_m is not None else None,
+            "mahalanobis_sigma": (
+                round(status.mahalanobis_sigma, 3) if status.mahalanobis_sigma is not None else None
+            ),
+            "window_mean_sigma": (
+                round(status.window_mean_sigma, 3) if status.window_mean_sigma is not None else None
+            ),
             "visual_source": visual_source,
             "matcher_algo": self.matcher.algorithm,
             "inliers": fix.inliers,

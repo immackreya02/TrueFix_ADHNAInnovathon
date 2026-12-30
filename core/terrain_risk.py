@@ -47,6 +47,12 @@ class TerrainRiskMap:
         self.grid: np.ndarray = np.zeros((0, 0), dtype=np.float32)
         self.summary: dict = {}
 
+    # Absolute minimum observability floors prevent blank/low-contrast maps
+    # (e.g., uniform water or desert) from normalizing noise up to SAFE.
+    MIN_KP_REF = 12.0       # keypoints per 64x64 cell
+    MIN_TEX_REF = 180.0     # raw (pre-CLAHE) Laplacian variance
+    MIN_UNIQ_REF = 32.0     # mean Hamming distance to neighbor descriptors
+
     def compute(self, out_json: Path | None = None, out_overlay: Path | None = None) -> dict:
         gray = self.map_engine.gray
         clahe = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(8, 8))
@@ -81,13 +87,13 @@ class TerrainRiskMap:
             for c in range(self.cols):
                 x0 = c * step
                 x1 = min(w, x0 + step)
-                patch = proc[y0:y1, x0:x1]
+                patch = gray[y0:y1, x0:x1]
                 if patch.size < 16:
                     continue
                 area_norm = float(patch.shape[0] * patch.shape[1]) / float(step * step)
                 raw_kp[r, c] /= max(0.25, area_norm)
                 raw_tex[r, c] = float(cv2.Laplacian(patch, cv2.CV_32F).var())
-                if len(cell_des[r][c]) >= 6:
+                if raw_kp[r, c] >= 6.0 and len(cell_des[r][c]) >= 6:
                     cell_des_arr[r][c] = np.vstack(cell_des[r][c])
 
         # Neighborhood distinctiveness: check descriptor distance vs adjacent cells
@@ -111,13 +117,20 @@ class TerrainRiskMap:
                     dists = np.array([m.distance for m in matches], dtype=np.float32)
                     raw_uniq[r, c] = float(np.mean(dists))
 
-        # Calibrated normalization anchored to real ORB lockability
-        kp_hi = float(np.percentile(raw_kp, 85))
-        tx_hi = float(np.percentile(raw_tex, 85))
-        uq_lo, uq_hi = np.percentile(raw_uniq, [5, 95])
-        kp_norm = np.clip(raw_kp / max(1.0, kp_hi), 0.0, 1.0)
-        tx_norm = np.clip(raw_tex / max(1.0, tx_hi), 0.0, 1.0)
-        uq_norm = np.clip((raw_uniq - uq_lo) / max(1e-3, uq_hi - uq_lo), 0.0, 1.0)
+        # Hybrid normalization: relative percentile reference bounded below by absolute floors
+        # so featureless maps remain classified as BLIND_SPOT rather than normalizing noise to 1.0.
+        kp_hi = max(self.MIN_KP_REF, float(np.percentile(raw_kp, 85)))
+        tx_hi = max(self.MIN_TEX_REF, float(np.percentile(raw_tex, 85)))
+        uq_lo = float(np.percentile(raw_uniq, 5))
+        uq_hi = max(uq_lo + 8.0, self.MIN_UNIQ_REF, float(np.percentile(raw_uniq, 95)))
+        kp_norm = np.clip(raw_kp / kp_hi, 0.0, 1.0)
+        tx_norm = np.clip(raw_tex / tx_hi, 0.0, 1.0)
+        # Do not grant uniqueness credit to cells lacking sufficient raw keypoints
+        uq_norm = np.where(
+            raw_kp >= 6.0,
+            np.clip((raw_uniq - uq_lo) / (uq_hi - uq_lo), 0.0, 1.0),
+            0.0,
+        )
 
         readiness = 0.55 * kp_norm + 0.30 * tx_norm + 0.15 * uq_norm
         readiness = cv2.GaussianBlur(readiness.astype(np.float32), (3, 3), 0.6)
@@ -130,6 +143,7 @@ class TerrainRiskMap:
 
         self.summary = {
             "map_sha256": self._current_map_sha256(),
+            "score_type": "relative_heuristic_with_absolute_floor",
             "cell_px": self.cell_px,
             "cell_m": round(self.cell_px * self.map_engine.meters_per_px, 1),
             "rows": self.rows,

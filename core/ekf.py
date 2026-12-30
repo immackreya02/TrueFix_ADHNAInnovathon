@@ -1,6 +1,12 @@
-"""2D constant-velocity Kalman Filter for visual-inertial state estimation.
+"""Linear 2D constant-velocity Kalman Filter for visual-inertial state estimation.
 
 State vector: x = [pos_x_m, pos_y_m, vel_x_mps, vel_y_mps]^T
+
+Note on naming: This filter uses strictly linear state transition (F) and
+measurement matrices (H_pos, H_vel) — it is a linear 2D Kalman Filter rather
+than a nonlinear Extended Kalman Filter with Jacobians. The class name
+`NavigationEKF` is retained for backward compatibility; `LinearKalmanFilter2D`
+is exported as an alias.
 
 By keeping state updates driven purely by terrain-locked visual fixes and
 optical flow odometry, reported GPS can be independently checked via the
@@ -15,7 +21,7 @@ import numpy as np
 
 
 class NavigationEKF:
-    """Linearized 2D constant-velocity filter (EKF-ready state API)."""
+    """Linear 2D constant-velocity Kalman Filter (alias: LinearKalmanFilter2D)."""
 
     def __init__(
         self,
@@ -25,11 +31,13 @@ class NavigationEKF:
         process_noise_vel: float = 1.5,
         visual_noise_m: float = 3.0,
         flow_noise_m: float = 5.5,
+        flow_vel_scale: float = 0.25,
     ) -> None:
         self.process_noise_pos = float(process_noise_pos)
         self.process_noise_vel = float(process_noise_vel)
         self.visual_noise_m = float(visual_noise_m)
         self.flow_noise_m = float(flow_noise_m)
+        self.flow_vel_scale = float(flow_vel_scale)
 
         self.x = np.array([init_x_m, init_y_m, 0.0, 0.0], dtype=np.float64)
         self.P = np.diag([25.0, 25.0, 16.0, 16.0]).astype(np.float64)
@@ -92,7 +100,7 @@ class NavigationEKF:
         conf = max(0.15, min(1.0, float(confidence)))
         vx = dx_m / dt
         vy = dy_m / dt
-        sigma_v = (self.flow_noise_m / dt) * 0.25 / math.sqrt(conf)
+        sigma_v = (self.flow_noise_m / dt) * self.flow_vel_scale / math.sqrt(conf)
         R = np.diag([sigma_v ** 2, sigma_v ** 2]).astype(np.float64)
         z = np.array([vx, vy], dtype=np.float64)
         self._kalman_update(z, self._H_vel, R)
@@ -113,3 +121,6 @@ class NavigationEKF:
             d2 = (err_m / max(1e-3, gps_sigma_m)) ** 2
         mahalanobis = math.sqrt(max(0.0, d2))
         return err_m, mahalanobis
+
+
+LinearKalmanFilter2D = NavigationEKF

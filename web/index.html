@@ -32,8 +32,8 @@
       </div>
 
       <div class="topbar-right">
-        <div class="link-metric">
-          <span class="ws-dot" id="wsDot"></span><strong id="fpsValue">--</strong> FPS
+        <div class="link-metric" title="Backend compute loop throughput (not live hardware camera FPS)">
+          <span class="ws-dot" id="wsDot"></span><strong id="fpsValue">--</strong> SIM Hz
         </div>
         <div class="tab-group">
           <button class="tab-btn active" id="tabLive">LIVE OPS</button>
@@ -119,8 +119,8 @@
           <div class="preview-meta">
             <span class="src-badge" id="visualSourceBadge">MAP LOCK</span>
             <span id="inlierText">0 inliers • -- ms</span>
-            <div class="conf-bar-wrap">
-              <span id="confText">0%</span>
+            <div class="conf-bar-wrap" title="Heuristic match quality index (inlier count & ratio), not a calibrated probability">
+              <span id="confText">Q:0.00</span>
               <div class="conf-track"><div class="conf-fill" id="confFill"></div></div>
             </div>
           </div>
@@ -129,7 +129,7 @@
         <!-- Panel 2: Mahalanobis Innovation Residual Chart -->
         <section class="panel">
           <div class="panel-head">
-            <span class="panel-title">SPOOF INNOVATION RESIDUAL (σ)</span>
+            <span class="panel-title">MAHALANOBIS RESIDUAL (σ)</span>
             <span class="panel-title" id="chartPeakLabel" style="color:#e6edf3;">0.00 σ</span>
           </div>
           <div class="chart-wrap">
@@ -164,12 +164,12 @@
               <div class="kpi-val" id="kpiTrackers">0 / 0</div>
             </div>
             <div class="kpi-cell">
-              <div class="kpi-label">TERRAIN READINESS</div>
-              <div class="kpi-val small" id="kpiTerrain">SAFE • --%</div>
+              <div class="kpi-label" title="Relative heuristic score of current 75m cell with absolute texture floor">CELL TERRAIN</div>
+              <div class="kpi-val small" id="kpiTerrain">SAFE • 0.00</div>
             </div>
             <div class="kpi-cell">
-              <div class="kpi-label">DETECTION / REASON</div>
-              <div class="kpi-val small" id="kpiReason">OK • NOMINAL</div>
+              <div class="kpi-label">STATUS / REASON</div>
+              <div class="kpi-val small" id="kpiReason">OK</div>
             </div>
           </div>
         </section>
