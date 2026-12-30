@@ -77,6 +77,11 @@ def api_benchmarks():
     return engine.get_benchmarks()
 
 
+@app.get("/api/terrain-risk")
+def api_terrain_risk():
+    return engine.terrain_risk.summary
+
+
 @app.post("/api/attack")
 def api_attack(req: AttackRequest):
     try:

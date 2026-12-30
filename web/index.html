@@ -77,11 +77,18 @@
             CLICK MAP: <strong>FLY TO POINT</strong> &nbsp;•&nbsp; WASD / ARROWS: <strong>STEER</strong> &nbsp;•&nbsp; WHEEL: <strong>ZOOM</strong>
           </div>
           <div class="map-tools">
+            <button class="map-tool-btn" id="btnRiskMap" title="Toggle pre-flight visual-navigation blind-spot overlay">RISK MAP</button>
             <button class="map-tool-btn active" id="btnFollow" title="Follow drone camera">FOLLOW</button>
             <button class="map-tool-btn" id="btnZoomIn" title="Zoom in">+</button>
             <button class="map-tool-btn" id="btnZoomOut" title="Zoom out">−</button>
             <button class="map-tool-btn" id="btnFitMap" title="Fit entire map">FIT</button>
           </div>
+        </div>
+
+        <div class="risk-legend" id="riskLegend">
+          <span class="leg-item"><span class="risk-dot safe"></span>SAFE <strong id="riskSafePct">--%</strong></span>
+          <span class="leg-item"><span class="risk-dot caution"></span>CAUTION <strong id="riskCautionPct">--%</strong></span>
+          <span class="leg-item"><span class="risk-dot blind"></span>BLIND <strong id="riskBlindPct">--%</strong></span>
         </div>
 
         <!-- MAVLINK INSPECTOR DRAWER -->
@@ -154,8 +161,8 @@
               <div class="kpi-val" id="kpiTrackers">0 / 0</div>
             </div>
             <div class="kpi-cell">
-              <div class="kpi-label">GROUND SPEED / ALT</div>
-              <div class="kpi-val small" id="kpiSpeedAlt">-- m/s • -- m</div>
+              <div class="kpi-label">TERRAIN READINESS</div>
+              <div class="kpi-val small" id="kpiTerrain">SAFE • --%</div>
             </div>
             <div class="kpi-cell">
               <div class="kpi-label">DETECTION / REASON</div>

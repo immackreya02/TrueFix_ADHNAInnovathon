@@ -390,6 +390,47 @@ html, body {
   color: var(--steel);
 }
 
+.map-tool-btn.risk-active {
+  border-color: var(--amber);
+  color: var(--amber);
+  background: rgba(245, 158, 11, 0.16);
+}
+
+.risk-legend {
+  position: absolute;
+  bottom: 52px;
+  right: 14px;
+  display: none;
+  gap: 10px;
+  align-items: center;
+  padding: 5px 10px;
+  background: rgba(9, 13, 18, 0.9);
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+.risk-legend.visible {
+  display: flex;
+}
+
+.risk-legend strong {
+  color: var(--text-primary);
+}
+
+.risk-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 1px;
+  display: inline-block;
+}
+.risk-dot.safe { background: rgba(34, 197, 94, 0.7); }
+.risk-dot.caution { background: rgba(245, 158, 11, 0.8); }
+.risk-dot.blind { background: rgba(239, 68, 68, 0.85); }
+
 /* ---------- Right Instrument Stack ---------- */
 .side-stack {
   display: grid;

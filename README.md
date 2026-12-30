@@ -15,7 +15,8 @@ Built as a solo software prototype for **ADHNA Innovathon 2026** (Defence Techno
 3. **Optical flow fallback (`core/optical_flow.py`)** — Runs pyramidal Lucas-Kanade tracking frame-to-frame so position estimation holds when imagery blurs or loses texture.
 4. **State estimation & spoof gating (`core/ekf.py`, `core/spoof_detector.py`)** — Maintains a 2D constant-velocity Kalman filter driven strictly by visual and flow updates (never poisoned by spoofed GPS). Incoming GPS is checked with a sliding-window Mahalanobis residual and hysteresis (`NORMAL` -> `SUSPECT` -> `GPS_COMPROMISED`).
 5. **Telemetry output (`core/mavlink_bridge.py`)** — Sends `HEARTBEAT`, `GLOBAL_POSITION_INT`, and `STATUSTEXT` alerts over localhost UDP via `pymavlink`.
-6. **Ground Control Station (`server/`, `web/`)** — FastAPI + WebSocket backend serving an offline single-page HTML5 Canvas dashboard for interactive testing.
+6. **Pre-flight terrain readiness (`core/terrain_risk.py`)** — Scores the offline map across `64x64 px` cells using full-map ORB keypoint density, Laplacian texture energy, and neighborhood descriptor distinctiveness to flag low-texture blind spots (`SAFE`, `CAUTION`, `BLIND_SPOT`).
+7. **Ground Control Station (`server/`, `web/`)** — FastAPI + WebSocket backend serving an offline single-page HTML5 Canvas dashboard for interactive testing.
 
 ## Quick start
 
@@ -46,6 +47,7 @@ Pass `--synthetic` to generate a procedural test map without network access.
 - **Attack injector** — `Jump +120m`, `Slow Drift 3.5`, `Blackout`, `Jam Noise`, and `Clear Attack`.
 - **ORB / SIFT** — Switch feature matcher at runtime.
 - **BLUR** — Inject camera blur to observe automatic handoff to optical flow.
+- **RISK MAP** — Toggle the pre-flight visual-navigation blind-spot heatmap overlay (`SAFE`, `CAUTION`, `BLIND`).
 - **MAVLINK / BENCHMARKS tabs** — Inspect live UDP packets and saved benchmark results.
 
 ## Benchmarks
@@ -76,7 +78,7 @@ python eval/run_benchmarks.py   # Regenerate benchmark JSON, CSV, and chart
 ```text
 truefix/
 ├── assets/         # Offline satellite mosaic and calibration metadata
-├── core/           # map_engine, visual_matcher, optical_flow, ekf, spoof_detector, attack_injector, mavlink_bridge
+├── core/           # map_engine, visual_matcher, optical_flow, ekf, spoof_detector, attack_injector, terrain_risk, mavlink_bridge
 ├── eval/           # Headless benchmark runner, summary JSON, CSV, and plots
 ├── scripts/        # Map builder and phase verification scripts
 ├── server/         # FastAPI app and real-time engine thread

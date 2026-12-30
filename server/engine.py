@@ -21,6 +21,7 @@ from core.map_engine import MapEngine
 from core.mavlink_bridge import MAVLinkBridge
 from core.optical_flow import OpticalFlowTracker
 from core.spoof_detector import SpoofDetector
+from core.terrain_risk import TerrainRiskMap
 from core.visual_matcher import VisualMatcher
 from sources.sim_flight import SimulatedFlightSource
 
@@ -38,6 +39,11 @@ class TrueFixEngine:
             project_root / map_cfg["image_path"],
             project_root / map_cfg["meta_path"],
         )
+        self.terrain_risk = TerrainRiskMap(self.map_engine, cell_px=64)
+        risk_json = project_root / "assets" / "terrain_risk.json"
+        risk_png = project_root / "assets" / "terrain_risk_overlay.png"
+        if not self.terrain_risk.load(risk_json) or not risk_png.exists():
+            self.terrain_risk.compute(out_json=risk_json, out_overlay=risk_png)
 
         cam_cfg = self.cfg["camera"]
         self.sim = SimulatedFlightSource(
@@ -239,6 +245,7 @@ class TrueFixEngine:
         )
 
         ekf_true_err = math.hypot(est_x - cam.true_x_m, est_y - cam.true_y_m)
+        terrain_now = self.terrain_risk.query_meters(est_x, est_y)
         footprint = (
             [[round(float(p[0]), 1), round(float(p[1]), 1)] for p in fix.footprint_px]
             if fix.footprint_px is not None
@@ -265,6 +272,7 @@ class TrueFixEngine:
             "total_matches": fix.total_matches,
             "confidence": round(fix.confidence, 3),
             "flow_points": flow_est.tracked_points,
+            "terrain_risk": terrain_now,
             "heading_deg": round(cam.heading_deg, 1),
             "altitude_m": round(cam.altitude_m, 1),
             "speed_mps": round(math.hypot(cam.true_vx_mps, cam.true_vy_mps), 1),
@@ -323,6 +331,7 @@ class TrueFixEngine:
             },
             "matcher_algo": self.matcher.algorithm,
             "mavlink_target": self.mav.udp_target,
+            "terrain_risk": self.terrain_risk.summary,
         }
 
     def get_state(self) -> dict[str, Any]:

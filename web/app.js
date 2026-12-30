@@ -17,6 +17,9 @@
     snap: null,
     mapImg: new Image(),
     mapLoaded: false,
+    riskImg: new Image(),
+    riskLoaded: false,
+    showRiskMap: false,
     ws: null,
     wsConnected: false,
     // Camera view in full-map pixel coordinates
@@ -110,6 +113,16 @@
       );
     };
     state.mapImg.src = "/assets/map.png";
+    state.riskImg.onload = () => {
+      state.riskLoaded = true;
+    };
+    state.riskImg.src = "/assets/terrain_risk_overlay.png";
+
+    if (state.meta.terrain_risk) {
+      $("riskSafePct").textContent = `${state.meta.terrain_risk.safe_pct.toFixed(0)}%`;
+      $("riskCautionPct").textContent = `${state.meta.terrain_risk.caution_pct.toFixed(0)}%`;
+      $("riskBlindPct").textContent = `${state.meta.terrain_risk.blind_spot_pct.toFixed(0)}%`;
+    }
 
     bindEvents();
     connectWS();
@@ -227,7 +240,13 @@
     ekfEl.className = s.positions.ekf_true_err_m < 6 ? "kpi-val ok" : "kpi-val warn";
 
     $("kpiTrackers").textContent = `${s.flow_points} / ${s.inliers}`;
-    $("kpiSpeedAlt").textContent = `${s.speed_mps.toFixed(1)} m/s • ${s.altitude_m.toFixed(0)} m`;
+    const tr = s.terrain_risk;
+    if (tr) {
+      const trEl = $("kpiTerrain");
+      const label = tr.zone === "BLIND_SPOT" ? "BLIND SPOT" : tr.zone;
+      trEl.textContent = `${label} • ${tr.pct}%`;
+      trEl.className = `kpi-val small ${tr.zone === "SAFE" ? "ok" : tr.zone === "CAUTION" ? "warn" : "crit"}`;
+    }
     const latSuffix = st.detect_latency_s != null ? ` (${st.detect_latency_s.toFixed(2)}s)` : "";
     $("kpiReason").textContent = `${st.alert_reason}${latSuffix}`;
 
@@ -319,6 +338,13 @@
 
     // Offline satellite image
     ctx.drawImage(state.mapImg, mx0, my0, mw * state.zoom, mh * state.zoom);
+
+    // Optional pre-flight visual-navigation blind-spot heatmap overlay
+    if (state.showRiskMap && state.riskLoaded) {
+      ctx.save();
+      ctx.drawImage(state.riskImg, mx0, my0, mw * state.zoom, mh * state.zoom);
+      ctx.restore();
+    }
 
     // Slight matte darkening so telemetry overlays stay crisp
     ctx.fillStyle = "rgba(6, 10, 15, 0.24)";
@@ -802,6 +828,11 @@
     });
 
     // Map tools
+    $("btnRiskMap").onclick = () => {
+      state.showRiskMap = !state.showRiskMap;
+      $("btnRiskMap").classList.toggle("risk-active", state.showRiskMap);
+      $("riskLegend").classList.toggle("visible", state.showRiskMap);
+    };
     $("btnFollow").onclick = () => {
       state.follow = !state.follow;
       $("btnFollow").classList.toggle("active", state.follow);
