@@ -2,19 +2,203 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>TrueFix GCS — Phase 4 Backend Ready</title>
-  <style>
-    body { margin: 0; font-family: ui-sans-serif, system-ui, sans-serif; background: #0b0f14; color: #e6edf3; display: grid; place-items: center; height: 100vh; }
-    .box { border: 1px solid #232e3d; background: #121821; padding: 28px 36px; border-radius: 6px; }
-    h1 { margin: 0 0 8px; font-size: 20px; letter-spacing: 0.08em; }
-    p { margin: 0; color: #7d8a99; font-size: 14px; }
-    code { color: #22c55e; }
-  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TrueFix GCS — Offline GNSS Integrity &amp; Visual Navigation</title>
+  <link rel="stylesheet" href="/web/styles.css" />
 </head>
 <body>
-  <div class="box">
-    <h1>TRUEFIX BACKEND ONLINE</h1>
-    <p>Phase 4 API &amp; WebSocket active at <code>/api/state</code> and <code>/ws</code>. Full Ground-Control UI lands in Phase 5.</p>
+  <div id="appShell" class="app-shell state-normal">
+    <!-- TOP COMMAND BAR -->
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="2" y="2" width="20" height="20" rx="2" stroke="#324459" stroke-width="1.5"/>
+          <circle cx="12" cy="12" r="5" stroke="#22c55e" stroke-width="1.75"/>
+          <path d="M12 3V7M12 17V21M3 12H7M17 12H21" stroke="#e6edf3" stroke-width="1.5"/>
+          <circle cx="12" cy="12" r="1.6" fill="#22c55e"/>
+        </svg>
+        <div>
+          <div class="brand-title">TRUEFIX</div>
+          <div class="brand-sub" id="sectorLabel">VIRUDHUNAGAR SECTOR • OFFLINE</div>
+        </div>
+      </div>
+
+      <div class="status-center">
+        <div class="integrity-pill" id="integrityPill">
+          <span class="integrity-dot"></span>
+          <span id="integrityText">NORMAL</span>
+        </div>
+        <div class="nav-mode-tag" id="navModeTag">GPS + VISION</div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="link-metric">
+          <span class="ws-dot" id="wsDot"></span><strong id="fpsValue">--</strong> FPS
+        </div>
+        <div class="tab-group">
+          <button class="tab-btn active" id="tabLive">LIVE OPS</button>
+          <button class="tab-btn" id="tabBench">BENCHMARKS</button>
+          <button class="tab-btn" id="tabMav">MAVLINK</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- MAIN WORKSPACE -->
+    <main class="workspace">
+      <!-- LEFT: OFFLINE SATELLITE MAP CANVAS -->
+      <section class="map-stage" id="mapStage">
+        <canvas id="mapCanvas"></canvas>
+
+        <div class="corner-tick tl"></div>
+        <div class="corner-tick tr"></div>
+        <div class="corner-tick bl"></div>
+        <div class="corner-tick br"></div>
+
+        <div class="map-hud-top">
+          <div class="hud-chip" id="hudCoords">
+            EST <strong id="hudLat">--</strong>, <strong id="hudLon">--</strong> &nbsp;|&nbsp;
+            HDG <strong id="hudHdg">--°</strong> &nbsp;|&nbsp;
+            ALT <strong id="hudAlt">--m</strong>
+          </div>
+          <div class="hud-chip map-legend">
+            <span class="leg-item"><span class="leg-swatch est"></span>TRUEFIX</span>
+            <span class="leg-item"><span class="leg-swatch gps"></span>REPORTED GPS</span>
+            <span class="leg-item"><span class="leg-swatch true"></span>ACTUAL</span>
+          </div>
+        </div>
+
+        <div class="map-banner" id="alertBanner">
+          <span id="alertBannerText">GPS COMPROMISED — VISUAL FAILOVER ACTIVE</span>
+          <span class="lat-tag" id="detectLatencyTag">DETECTED -- s</span>
+        </div>
+
+        <div class="map-hud-bottom">
+          <div class="hud-chip">
+            CLICK MAP: <strong>FLY TO POINT</strong> &nbsp;•&nbsp; WASD / ARROWS: <strong>STEER</strong> &nbsp;•&nbsp; WHEEL: <strong>ZOOM</strong>
+          </div>
+          <div class="map-tools">
+            <button class="map-tool-btn active" id="btnFollow" title="Follow drone camera">FOLLOW</button>
+            <button class="map-tool-btn" id="btnZoomIn" title="Zoom in">+</button>
+            <button class="map-tool-btn" id="btnZoomOut" title="Zoom out">−</button>
+            <button class="map-tool-btn" id="btnFitMap" title="Fit entire map">FIT</button>
+          </div>
+        </div>
+
+        <!-- MAVLINK INSPECTOR DRAWER -->
+        <aside class="mav-drawer" id="mavDrawer">
+          <div class="panel-head">
+            <span class="panel-title">MAVLINK UDP STREAM • <span id="mavTargetLabel">127.0.0.1:14550</span></span>
+            <button class="mini-btn" id="btnCloseMav">CLOSE</button>
+          </div>
+          <div class="mav-log-list" id="mavLogList"></div>
+        </aside>
+      </section>
+
+      <!-- RIGHT: INSTRUMENT STACK -->
+      <aside class="side-stack">
+        <!-- Panel 1: Live Camera <-> Satellite Match -->
+        <section class="panel">
+          <div class="panel-head">
+            <span class="panel-title">VISUAL TERRAIN LOCK</span>
+            <div class="panel-actions">
+              <button class="mini-btn active" id="btnAlgoOrb">ORB</button>
+              <button class="mini-btn" id="btnAlgoSift">SIFT</button>
+              <button class="mini-btn warn" id="btnBlurTest" title="Simulate camera blur/fog to verify Optical Flow fallback">BLUR</button>
+            </div>
+          </div>
+          <div class="preview-wrap">
+            <img id="matchPreview" alt="Drone camera to offline satellite keypoint match preview" />
+          </div>
+          <div class="preview-meta">
+            <span class="src-badge" id="visualSourceBadge">MAP LOCK</span>
+            <span id="inlierText">0 inliers • -- ms</span>
+            <div class="conf-bar-wrap">
+              <span id="confText">0%</span>
+              <div class="conf-track"><div class="conf-fill" id="confFill"></div></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Panel 2: Mahalanobis Innovation Residual Chart -->
+        <section class="panel">
+          <div class="panel-head">
+            <span class="panel-title">SPOOF INNOVATION RESIDUAL (σ)</span>
+            <span class="panel-title" id="chartPeakLabel" style="color:#e6edf3;">0.00 σ</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="residualCanvas"></canvas>
+          </div>
+        </section>
+
+        <!-- Panel 3: Flight & Integrity Telemetry Grid -->
+        <section class="panel">
+          <div class="panel-head">
+            <span class="panel-title">INTEGRITY TELEMETRY</span>
+            <span class="panel-title" id="attackStatusLabel">ATTACK: NONE</span>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi-cell">
+              <div class="kpi-label">GPS DISCREPANCY</div>
+              <div class="kpi-val ok" id="kpiGpsErr">0.0<span class="kpi-unit">m</span></div>
+            </div>
+            <div class="kpi-cell">
+              <div class="kpi-label">RESIDUAL SCORE</div>
+              <div class="kpi-val ok" id="kpiSigma">0.00<span class="kpi-unit">σ</span></div>
+            </div>
+            <div class="kpi-cell">
+              <div class="kpi-label">TRUEFIX ERROR</div>
+              <div class="kpi-val ok" id="kpiEkfErr">0.0<span class="kpi-unit">m</span></div>
+            </div>
+            <div class="kpi-cell">
+              <div class="kpi-label">FLOW / INLIERS</div>
+              <div class="kpi-val" id="kpiTrackers">0 / 0</div>
+            </div>
+            <div class="kpi-cell">
+              <div class="kpi-label">GROUND SPEED / ALT</div>
+              <div class="kpi-val small" id="kpiSpeedAlt">-- m/s • -- m</div>
+            </div>
+            <div class="kpi-cell">
+              <div class="kpi-label">DETECTION / REASON</div>
+              <div class="kpi-val small" id="kpiReason">OK • NOMINAL</div>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+      <!-- BENCHMARK OVERLAY VIEW -->
+      <section class="overlay-panel" id="benchOverlay">
+        <div class="overlay-header">
+          <div>
+            <h2>BENCHMARK EVALUATION</h2>
+            <div class="overlay-sub" id="benchSubtitle">Headless blind detection runs over Virudhunagar offline satellite mosaic</div>
+          </div>
+          <button class="ctrl-btn" id="btnCloseBench">BACK TO LIVE OPS</button>
+        </div>
+        <div id="benchContent"></div>
+      </section>
+    </main>
+
+    <!-- BOTTOM CONTROL DECK -->
+    <footer class="control-deck">
+      <div class="deck-group">
+        <span class="deck-label">ATTACK INJECTOR</span>
+        <button class="ctrl-btn attack" data-attack="JUMP">Jump +120m</button>
+        <button class="ctrl-btn attack" data-attack="SLOW_DRIFT">Slow Drift 3.5</button>
+        <button class="ctrl-btn attack" data-attack="BLACKOUT">Blackout</button>
+        <button class="ctrl-btn attack" data-attack="JAM_NOISE">Jam Noise</button>
+        <button class="ctrl-btn clear" id="btnClearAttack">Clear Attack</button>
+      </div>
+
+      <div class="deck-group">
+        <span class="deck-label">FLIGHT</span>
+        <button class="ctrl-btn" id="btnPatrol">Auto Patrol</button>
+        <button class="ctrl-btn" id="btnPause">Pause</button>
+        <button class="ctrl-btn" id="btnSpeed">1× Speed</button>
+        <button class="ctrl-btn" id="btnReset">Reset</button>
+      </div>
+    </footer>
   </div>
+
+  <script src="/web/app.js"></script>
 </body>
 </html>
