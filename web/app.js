@@ -42,7 +42,28 @@
     demoOpen: false,
     demoStep: 0,
     feedbackTimer: null,
+    theme: localStorage.getItem("truefix-theme") === "light" ? "light" : "dark",
   };
+
+  function isLight() {
+    return state.theme === "light";
+  }
+
+  function applyTheme(theme) {
+    state.theme = theme === "light" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", state.theme);
+    localStorage.setItem("truefix-theme", state.theme);
+    const sun = $("themeIconSun");
+    const moon = $("themeIconMoon");
+    if (sun && moon) {
+      sun.style.display = state.theme === "dark" ? "block" : "none";
+      moon.style.display = state.theme === "light" ? "block" : "none";
+    }
+    // Redraw benchmark latency bar chart immediately if Benchmarks view is open
+    if ($("benchOverlay") && $("benchOverlay").classList.contains("open") && state.lastBenchScenarios) {
+      drawBenchChart(state.lastBenchScenarios);
+    }
+  }
 
   function showFeedback(text) {
     const el = $("actionFeedback");
@@ -236,6 +257,7 @@
 
   /* ---------- Init ---------- */
   async function init() {
+    applyTheme(state.theme);
     const metaRes = await fetch("/api/meta");
     state.meta = await metaRes.json();
 
@@ -299,53 +321,53 @@
     shell.classList.remove("state-normal", "state-suspect", "state-compromised", "state-recovery");
     if (st.state === "GPS_COMPROMISED") {
       shell.classList.add("state-compromised");
-      $("integrityText").textContent = "GPS COMPROMISED";
+      $("integrityText").textContent = "GPS Compromised";
     } else if (st.state === "RECOVERY") {
       shell.classList.add("state-recovery");
-      $("integrityText").textContent = "RECOVERY";
+      $("integrityText").textContent = "Recovery";
     } else if (st.state === "SUSPECT") {
       shell.classList.add("state-suspect");
-      $("integrityText").textContent = "SUSPECT GPS";
+      $("integrityText").textContent = "Suspect GPS";
     } else {
       shell.classList.add("state-normal");
-      $("integrityText").textContent = "NORMAL";
+      $("integrityText").textContent = "Normal";
     }
 
     $("navModeTag").textContent = st.nav_mode;
     $("fpsValue").textContent = s.fps.toFixed(1);
 
-    // Human-readable system status description strip
+    // Human-readable system status description
     const descEl = $("statusDesc");
     if (st.state === "GPS_COMPROMISED") {
       descEl.textContent =
         st.alert_reason === "GPS_BLACKOUT"
-          ? "GPS signal is unavailable. GPS excluded from integrity trust; visual estimate continues."
-          : "The detector has classified GPS measurements as compromised (persistent anomaly).";
+          ? "GPS signal unavailable — excluded from trust while visual estimate continues."
+          : "Persistent GPS anomaly detected — excluded from trust.";
     } else if (st.state === "RECOVERY") {
-      descEl.textContent = "GPS consistency is being monitored after the disturbance before returning to NORMAL.";
+      descEl.textContent = "Monitoring GPS consistency after the disturbance before returning to Normal.";
     } else if (st.alert_reason === "VISUAL_DEGRADED") {
-      descEl.textContent = "Independent visual uncertainty is elevated; holding off on blaming GPS.";
+      descEl.textContent = "Visual uncertainty is elevated — holding off on blaming GPS.";
     } else if (st.state === "SUSPECT") {
-      descEl.textContent = "An unusual GPS discrepancy has been detected. Monitoring continues.";
+      descEl.textContent = "Unusual GPS discrepancy detected — continuing to monitor.";
     } else {
-      descEl.textContent = "GPS measurements are currently consistent with the independent navigation estimate.";
+      descEl.textContent = "GPS measurements match the independent visual estimate.";
     }
 
-    // Alert banner (honest anomaly wording — no physical flight-controller takeover claim)
+    // Restrained alert toast
     const banner = $("alertBanner");
     if (st.state === "GPS_COMPROMISED") {
       banner.classList.add("visible");
       $("alertBannerText").textContent =
         st.alert_reason === "GPS_BLACKOUT"
-          ? "GNSS SIGNAL LOST — GPS EXCLUDED FROM TRUST"
-          : "GNSS ANOMALY DETECTED — GPS EXCLUDED FROM TRUST";
+          ? "GNSS signal lost — GPS excluded from trust"
+          : "GNSS anomaly detected — GPS excluded from trust";
       $("detectLatencyTag").textContent =
-        st.detect_latency_s != null ? `CAUGHT IN ${st.detect_latency_s.toFixed(2)}s` : "MONITORING";
+        st.detect_latency_s != null ? `Caught in ${st.detect_latency_s.toFixed(2)}s` : "Monitoring";
     } else {
       banner.classList.remove("visible");
     }
 
-    // HUD top coords
+    // HUD coords
     $("hudLat").textContent = s.positions.est_lat.toFixed(5);
     $("hudLon").textContent = s.positions.est_lon.toFixed(5);
     $("hudHdg").textContent = `${Math.round(s.heading_deg)}°`;
@@ -359,79 +381,83 @@
     const srcBadge = $("visualSourceBadge");
     srcBadge.className = "src-badge";
     if (s.visual_source === "MAP_LOCK") {
-      srcBadge.textContent = "MAP LOCK";
+      srcBadge.textContent = "Map Lock";
     } else if (s.visual_source === "OPTICAL_FLOW") {
-      srcBadge.textContent = "OPTICAL FLOW";
+      srcBadge.textContent = "Optical Flow";
       srcBadge.classList.add("flow");
     } else {
-      srcBadge.textContent = "INERTIAL";
+      srcBadge.textContent = "Coasting";
       srcBadge.classList.add("coast");
     }
 
-    $("inlierText").textContent = `${s.inliers} inliers • ${s.matcher_latency_ms.toFixed(0)} ms`;
+    $("inlierText").textContent = `${s.inliers} inliers · ${s.matcher_latency_ms.toFixed(0)} ms`;
     const confPct = Math.round(s.confidence * 100);
     $("confText").textContent = `Q:${s.confidence.toFixed(2)}`;
     const fill = $("confFill");
     fill.style.width = `${confPct}%`;
-    fill.style.background = confPct >= 50 ? "#22c55e" : confPct >= 20 ? "#f59e0b" : "#ef4444";
+    fill.style.background = confPct >= 50 ? "#34b876" : confPct >= 20 ? "#e09f3e" : "#e05252";
 
-    // Chart readout (explicitly show NO FIX during signal loss instead of fake sigma)
+    // Chart readout
     $("chartPeakLabel").textContent =
-      st.mahalanobis_sigma != null ? `${st.mahalanobis_sigma.toFixed(2)} σ` : "NO FIX";
+      st.mahalanobis_sigma != null ? `${st.mahalanobis_sigma.toFixed(2)} σ` : "No fix";
     $("chartPeakLabel").style.color =
-      st.state === "GPS_COMPROMISED" ? "#ef4444" : st.state === "SUSPECT" ? "#f59e0b" : "#e6edf3";
+      st.state === "GPS_COMPROMISED"
+        ? isLight() ? "#b02222" : "#f07676"
+        : st.state === "SUSPECT"
+        ? isLight() ? "#965b0b" : "#f0b85e"
+        : isLight() ? "#111827" : "#f3f4f6";
 
-    // KPI grid
+    // Hero KPIs
     const gpsErrEl = $("kpiGpsErr");
     if (st.error_m == null || s.positions.gps_px === null) {
-      gpsErrEl.innerHTML = `NO FIX`;
-      gpsErrEl.className = "kpi-val crit";
+      gpsErrEl.innerHTML = `No fix`;
+      gpsErrEl.className = "hero-val crit";
     } else {
       gpsErrEl.innerHTML = `${st.error_m.toFixed(1)}<span class="kpi-unit">m</span>`;
       gpsErrEl.className =
-        st.state === "GPS_COMPROMISED" ? "kpi-val crit" : st.state === "SUSPECT" ? "kpi-val warn" : "kpi-val ok";
+        st.state === "GPS_COMPROMISED" ? "hero-val crit" : st.state === "SUSPECT" ? "hero-val warn" : "hero-val ok";
     }
 
     const sigEl = $("kpiSigma");
     const sigHint = $("kpiSigmaHint");
     if (st.mahalanobis_sigma == null) {
       sigEl.innerHTML = `N/A`;
-      sigEl.className = "kpi-val crit";
-      sigHint.textContent = "Signal absent — residual undefined";
+      sigEl.className = "hero-val crit";
+      sigHint.textContent = "Signal absent";
     } else {
       sigEl.innerHTML = `${st.mahalanobis_sigma.toFixed(2)}<span class="kpi-unit">σ</span>`;
       sigEl.className =
-        st.state === "GPS_COMPROMISED" ? "kpi-val crit" : st.state === "SUSPECT" ? "kpi-val warn" : "kpi-val ok";
+        st.state === "GPS_COMPROMISED" ? "hero-val crit" : st.state === "SUSPECT" ? "hero-val warn" : "hero-val ok";
       const susp = s.thresholds.suspect_sigma;
       const comp = s.thresholds.compromised_sigma;
       if (st.mahalanobis_sigma >= comp) {
-        sigHint.textContent = `Above ${comp.toFixed(1)}σ anomaly threshold`;
+        sigHint.textContent = `Above ${comp.toFixed(1)}σ anomaly`;
       } else if (st.mahalanobis_sigma >= susp) {
-        sigHint.textContent = `Above ${susp.toFixed(1)}σ warning threshold`;
+        sigHint.textContent = `Above ${susp.toFixed(1)}σ warning`;
       } else {
-        sigHint.textContent = "Within configured thresholds";
+        sigHint.textContent = "Within thresholds";
       }
     }
 
     const ekfEl = $("kpiEkfErr");
-    ekfEl.innerHTML = `${s.positions.ekf_true_err_m.toFixed(2)}<span class="kpi-unit">m</span>`;
-    ekfEl.className = s.positions.ekf_true_err_m < 6 ? "kpi-val ok" : "kpi-val warn";
+    ekfEl.textContent = `${s.positions.ekf_true_err_m.toFixed(2)} m`;
+    ekfEl.className = s.positions.ekf_true_err_m < 6 ? "sub-val ok" : "sub-val warn";
 
     $("kpiTrackers").textContent = `${s.flow_points} / ${s.inliers}`;
     const tr = s.terrain_risk;
     if (tr) {
       const trEl = $("kpiTerrain");
-      const label = tr.zone === "SAFE" ? "HIGH OBS." : tr.zone === "CAUTION" ? "MOD. OBS." : "LOW OBS.";
-      trEl.textContent = `${label} • ${tr.score.toFixed(2)}`;
-      trEl.className = `kpi-val small ${tr.zone === "SAFE" ? "ok" : tr.zone === "CAUTION" ? "warn" : "crit"}`;
+      const label = tr.zone === "SAFE" ? "High" : tr.zone === "CAUTION" ? "Mod" : "Low";
+      trEl.textContent = `${label} · ${tr.score.toFixed(2)}`;
+      trEl.className = `sub-val ${tr.zone === "SAFE" ? "ok" : tr.zone === "CAUTION" ? "warn" : "crit"}`;
     }
     const latSuffix = st.detect_latency_s != null ? ` (${st.detect_latency_s.toFixed(2)}s)` : "";
     $("kpiReason").textContent = `${st.alert_reason}${latSuffix}`;
     $("kpiReasonHint").textContent =
-      st.detect_latency_s != null ? `Detected in ${st.detect_latency_s.toFixed(2)} s from trigger` : "Hysteresis state machine";
+      st.detect_latency_s != null ? `Detected in ${st.detect_latency_s.toFixed(2)} s` : "";
 
-    $("attackStatusLabel").textContent = `SIM: ${s.attack_mode}`;
-    $("attackStatusLabel").style.color = s.attack_mode === "NONE" ? "#8b9bb0" : "#ef4444";
+    $("attackStatusLabel").textContent = s.attack_mode === "NONE" ? "Sim: None" : `Sim: ${s.attack_mode}`;
+    $("attackStatusLabel").style.color = s.attack_mode === "NONE" ? (isLight() ? "#6b7280" : "#6e7582") : (isLight() ? "#b02222" : "#f07676");
     $("btnExportIncident").classList.toggle("visible", Boolean(s.has_incident));
 
     if (state.demoOpen) {
@@ -448,9 +474,9 @@
     $("btnPause").textContent = s.paused ? "Resume" : "Pause";
     $("btnPause").classList.toggle("active-blue", s.paused);
     if ($("btnDemoPause")) {
-      $("btnDemoPause").textContent = s.paused ? "RESUME" : "PAUSE";
+      $("btnDemoPause").textContent = s.paused ? "Resume" : "Pause";
     }
-    $("btnSpeed").textContent = `${s.speed_mult}× Speed`;
+    $("btnSpeed").textContent = `${s.speed_mult}×`;
 
     // MAVLink drawer logs
     if ($("mavDrawer").classList.contains("open")) {
@@ -502,14 +528,14 @@
     const { w: vw, h: vh } = resizeCanvasHiDPI(mapCanvas, mapCtx);
     const ctx = mapCtx;
 
-    ctx.fillStyle = "#06090d";
+    ctx.fillStyle = isLight() ? "#e8eaee" : "#0b0c0e";
     ctx.fillRect(0, 0, vw, vh);
 
     if (!state.meta || !state.mapLoaded) {
-      ctx.fillStyle = "#58697d";
-      ctx.font = "12px Consolas, monospace";
+      ctx.fillStyle = isLight() ? "#4b5563" : "#6e7582";
+      ctx.font = "12px Segoe UI, system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("LOADING OFFLINE SATELLITE MOSAIC…", vw / 2, vh / 2);
+      ctx.fillText("Loading offline satellite map…", vw / 2, vh / 2);
       return;
     }
 
@@ -534,8 +560,8 @@
       ctx.restore();
     }
 
-    // Slight matte darkening so telemetry overlays stay crisp
-    ctx.fillStyle = "rgba(6, 10, 15, 0.24)";
+    // Minimal tint so Virudhunagar imagery remains crisp and vivid
+    ctx.fillStyle = "rgba(6, 10, 15, 0.08)";
     ctx.fillRect(mx0, my0, mw * state.zoom, mh * state.zoom);
 
     // Subtle map boundary hairline
@@ -575,7 +601,7 @@
     // Trails
     drawPolyline(ctx, s.trails.true, vw, vh, "rgba(226, 232, 240, 0.55)", 1.5, [4, 5]);
     drawPolyline(ctx, s.trails.gps, vw, vh, "rgba(239, 68, 68, 0.65)", 1.7, [2, 4]);
-    drawPolyline(ctx, s.trails.est, vw, vh, "#22c55e", 2.2);
+    drawPolyline(ctx, s.trails.est, vw, vh, "#34b876", 2.2);
 
     // Live camera matched footprint quad
     const fp = s.positions.footprint_px;
@@ -701,9 +727,9 @@
     ctx.lineTo(-5, 0);
     ctx.lineTo(-9, 8);
     ctx.closePath();
-    ctx.fillStyle = "#22c55e";
+    ctx.fillStyle = "#34b876";
     ctx.fill();
-    ctx.strokeStyle = "#090d12";
+    ctx.strokeStyle = "#0b0c0e";
     ctx.lineWidth = 1.8;
     ctx.stroke();
     ctx.restore();
@@ -727,12 +753,12 @@
     ctx.fillText(`${barMeters} m`, bx + 2, by - 8);
     ctx.restore();
 
-    // Minimal North Arrow (top-left below HUD chip)
-    const nx = 28;
-    const ny = 68;
+    // Minimal North Arrow (bottom-left above scale bar — completely clear of top status card)
+    const nx = 30;
+    const ny = vh - 96;
     ctx.save();
-    ctx.fillStyle = "rgba(9, 13, 18, 0.8)";
-    ctx.strokeStyle = "#233040";
+    ctx.fillStyle = "rgba(11, 16, 23, 0.88)";
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.24)";
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(nx, ny, 14, 0, Math.PI * 2);
@@ -774,25 +800,26 @@
     const yOf = (val) => pad.t + ch - Math.min(1, Math.max(0, val / maxY)) * ch;
 
     // Shaded compromise zone above threshold
+    const light = isLight();
     const yComp = yOf(comp);
-    ctx.fillStyle = "rgba(239, 68, 68, 0.08)";
+    ctx.fillStyle = light ? "rgba(201, 42, 42, 0.08)" : "rgba(224, 82, 82, 0.09)";
     ctx.fillRect(pad.l, pad.t, cw, Math.max(0, yComp - pad.t));
 
     // Gridlines & Y labels
-    ctx.font = "9px Consolas, monospace";
+    ctx.font = "10px Consolas, monospace";
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
     const steps = 4;
     for (let i = 0; i <= steps; i++) {
       const v = (maxY / steps) * i;
       const y = yOf(v);
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.1)";
+      ctx.strokeStyle = light ? "rgba(17, 24, 39, 0.09)" : "rgba(255, 255, 255, 0.07)";
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(pad.l, y);
       ctx.lineTo(pad.l + cw, y);
       ctx.stroke();
-      ctx.fillStyle = "#58697d";
+      ctx.fillStyle = light ? "#6b7280" : "#6e7582";
       ctx.fillText(v.toFixed(0), pad.l - 5, y);
     }
 
@@ -831,8 +858,51 @@
       }
     });
 
-    // Raw sigma line (breaks cleanly across null blackout gaps)
+    const curState = snap.status.state;
+    const lineCol =
+      curState === "GPS_COMPROMISED"
+        ? light ? "#c92a2a" : "#e05252"
+        : curState === "SUSPECT"
+        ? light ? "#c07612" : "#e09f3e"
+        : curState === "RECOVERY"
+        ? light ? "#475569" : "#94a3b8"
+        : light ? "#198754" : "#34b876";
+    const fillCol =
+      curState === "GPS_COMPROMISED"
+        ? "rgba(224,82,82,0.14)"
+        : curState === "SUSPECT"
+        ? "rgba(224,159,62,0.13)"
+        : curState === "RECOVERY"
+        ? "rgba(148,163,184,0.14)"
+        : "rgba(52,184,118,0.13)";
+
+    // Soft area fill under valid residual segments
     ctx.save();
+    const baseY = pad.t + ch;
+    let segStart = -1;
+    const flushFill = (endIdx) => {
+      if (segStart < 0 || endIdx - segStart < 1) return;
+      ctx.beginPath();
+      ctx.moveTo(xOf(startOffset + segStart), baseY);
+      for (let k = segStart; k <= endIdx; k++) {
+        ctx.lineTo(xOf(startOffset + k), yOf(hist[k].sigma));
+      }
+      ctx.lineTo(xOf(startOffset + endIdx), baseY);
+      ctx.closePath();
+      ctx.fillStyle = fillCol;
+      ctx.fill();
+      segStart = -1;
+    };
+    hist.forEach((p, i) => {
+      if (p.sigma == null) {
+        flushFill(i - 1);
+      } else if (segStart < 0) {
+        segStart = i;
+      }
+    });
+    flushFill(hist.length - 1);
+
+    // Raw sigma line (breaks cleanly across null blackout gaps)
     ctx.beginPath();
     let drawing = false;
     hist.forEach((p, i) => {
@@ -849,10 +919,8 @@
         ctx.lineTo(x, y);
       }
     });
-    const curState = snap.status.state;
-    ctx.strokeStyle =
-      curState === "GPS_COMPROMISED" ? "#ef4444" : curState === "SUSPECT" ? "#f59e0b" : "#22c55e";
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = lineCol;
+    ctx.lineWidth = 1.9;
     ctx.stroke();
 
     // Rolling window mean line (breaks cleanly across null samples)
@@ -872,15 +940,15 @@
         ctx.lineTo(x, y);
       }
     });
-    ctx.strokeStyle = "rgba(230, 237, 243, 0.7)";
+    ctx.strokeStyle = light ? "rgba(17, 24, 39, 0.55)" : "rgba(243, 244, 246, 0.6)";
     ctx.lineWidth = 1.1;
     ctx.stroke();
     ctx.restore();
 
     // Bottom axis label
-    ctx.fillStyle = "#58697d";
+    ctx.fillStyle = light ? "#6b7280" : "#6e7582";
     ctx.textAlign = "right";
-    ctx.fillText("LIVE WINDOW (LAST 120 SAMPLES)", pad.l + cw, h - 5);
+    ctx.fillText("Last 120 samples", pad.l + cw, h - 5);
   }
 
   /* ---------- Benchmark Tab ---------- */
@@ -917,13 +985,67 @@
       .join("");
 
     const benchMapName = (data.map_name || (state.meta && state.meta.map.name) || "OFFLINE MAP").toUpperCase();
-    $("benchSubtitle").textContent = `Headless blind detection runs over ${data.map_name || "cached offline satellite mosaic"}`;
+    $("benchSubtitle").textContent = `Saved headless simulations over real Esri satellite mosaics (not real flown UAV footage) — ${data.map_name || "offline map"}`;
+
+    let extraHtml = "";
+    if (data.reliability) {
+      const ep = data.reliability.episode_metrics || {};
+      const fr = data.reliability.frame_metrics || {};
+      extraHtml += `<div class="bench-card bench-section">
+        <div class="panel-title" style="margin-bottom:8px;">BENIGN DISTURBANCE &amp; ANOMALY RELIABILITY (24 EPISODES, 2 SEEDS)</div>
+        <div class="bench-stats-row">
+          <span>Episode: <strong>TP=${ep.TP} FP=${ep.FP} TN=${ep.TN} FN=${ep.FN}</strong> (F1 <strong>${Number(ep.f1).toFixed(3)}</strong>)</span>
+          <span>Frame: <strong>P=${Number(fr.precision).toFixed(3)} R=${Number(fr.recall).toFixed(3)} F1=${Number(fr.f1).toFixed(3)}</strong></span>
+          <span>Benign exposure: <strong>${data.reliability.benign_false_alarm_episodes}</strong> false-alarm episodes in <strong>${Number(data.reliability.benign_exposure_s).toFixed(0)} s</strong></span>
+        </div>
+        <img class="bench-chart-img" src="${data.reliability.chart_url}" alt="Reliability confusion matrix and benign vs anomaly alarm rate chart" />
+      </div>`;
+    }
+
+    if (data.geo2 && data.geo2.algorithms) {
+      const gRows = Object.entries(data.geo2.algorithms)
+        .map(([algo, st]) => `<tr>
+          <td><strong>${algo.toUpperCase()}</strong></td>
+          <td>${st.lock_rate_pct.toFixed(1)}%</td>
+          <td>${st.mean_err_m != null ? `${st.mean_err_m.toFixed(2)} m` : "—"}</td>
+          <td>${st.avg_inliers.toFixed(1)}</td>
+          <td>${st.false_alarm_pct.toFixed(1)}%</td>
+          <td>${st.jump_detect_latency_s != null ? `${st.jump_detect_latency_s.toFixed(2)} s` : "—"}</td>
+          <td>${st.avg_latency_ms.toFixed(1)} ms</td>
+        </tr>`)
+        .join("");
+      const tr = data.geo2.terrain_risk || {};
+      extraHtml += `<div class="bench-card bench-section">
+        <div class="panel-title" style="margin-bottom:8px;">UNSEEN SECOND GEOGRAPHY — ${(data.geo2.map_name || "GEO2").toUpperCase()} (ZERO RETUNING)</div>
+        <div class="bench-stats-row">
+          <span>Visual observability: <strong>HIGH ${tr.safe_pct}%</strong> • <strong>MOD ${tr.caution_pct}%</strong> • <strong>LOW ${tr.blind_spot_pct}%</strong></span>
+        </div>
+        <table class="bench-table">
+          <thead><tr><th>MATCHER</th><th>LOCK RATE</th><th>MEAN ERR</th><th>INLIERS</th><th>FALSE ALARM</th><th>JUMP DETECT</th><th>LATENCY</th></tr></thead>
+          <tbody>${gRows}</tbody>
+        </table>
+      </div>`;
+    }
+
+    if (data.robustness) {
+      const rec = data.robustness.sensor_dropout_recovery || {};
+      const recText = Object.entries(rec)
+        .map(([algo, d]) => `${algo.toUpperCase()}: relock ${d.relock_frames_after_restore} fr, final err ${d.final_err_m} m`)
+        .join(" • ");
+      extraHtml += `<div class="bench-card bench-section">
+        <div class="panel-title" style="margin-bottom:8px;">10-CONDITION ROBUSTNESS SWEEP (ORB VS. SIFT)</div>
+        <div class="bench-stats-row">
+          <span>12-frame camera blackout recovery: <strong>${recText}</strong></span>
+        </div>
+        <img class="bench-chart-img" src="${data.robustness.chart_url}" alt="ORB vs SIFT 10-condition robustness charts" />
+      </div>`;
+    }
 
     wrap.innerHTML = `<div class="bench-grid">
       <div class="bench-card">
-        <div class="panel-title" style="margin-bottom:10px;">SCENARIO METRICS (${benchMapName})</div>
+        <div class="panel-title" style="margin-bottom:10px;">BASELINE SCENARIO METRICS (${benchMapName})</div>
         <table class="bench-table">
-          <thead><tr><th>SCENARIO</th><th>FALSE ALARM</th><th>DETECT</th><th>RECOVER</th><th>EKF RMSE</th><th>FPS</th></tr></thead>
+          <thead><tr><th>SCENARIO</th><th>FALSE ALARM</th><th>DETECT</th><th>RECOVER</th><th>FILTER RMSE</th><th>SIM Hz</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div>
@@ -931,8 +1053,9 @@
         <div class="panel-title" style="margin-bottom:10px;">DETECTION LATENCY (LOWER IS FASTER)</div>
         <canvas id="benchChartCanvas"></canvas>
       </div>
-    </div>`;
+    </div>${extraHtml}`;
 
+    state.lastBenchScenarios = data.scenarios;
     drawBenchChart(data.scenarios);
   }
 
@@ -943,6 +1066,7 @@
     const { w, h } = resizeCanvasHiDPI(canvas, ctx);
     ctx.clearRect(0, 0, w, h);
 
+    const light = isLight();
     const items = scenarios.filter((r) => r.detect_latency_s != null);
     if (items.length === 0) return;
     const maxV = Math.max(8, ...items.map((r) => r.detect_latency_s)) * 1.15;
@@ -954,15 +1078,15 @@
     items.forEach((r, i) => {
       const y = 16 + i * rowH;
       const bw = (r.detect_latency_s / maxV) * barArea;
-      ctx.fillStyle = "#8b9bb0";
+      ctx.fillStyle = light ? "#4b5563" : "#a1a7b3";
       ctx.textAlign = "right";
       ctx.textBaseline = "middle";
       ctx.fillText(r.scenario, padL - 10, y + 12);
 
-      ctx.fillStyle = r.detect_latency_s < 2 ? "#22c55e" : "#f59e0b";
+      ctx.fillStyle = r.detect_latency_s < 2 ? (light ? "#198754" : "#34b876") : (light ? "#c07612" : "#e09f3e");
       ctx.fillRect(padL, y + 3, Math.max(3, bw), 18);
 
-      ctx.fillStyle = "#e6edf3";
+      ctx.fillStyle = light ? "#111827" : "#f3f4f6";
       ctx.textAlign = "left";
       ctx.fillText(`${r.detect_latency_s.toFixed(2)}s`, padL + bw + 8, y + 12);
     });
@@ -1084,6 +1208,9 @@
         syncSteer();
       }
     });
+
+    // Theme toggle (Dark Graphite <-> Light Daylight)
+    $("btnTheme").onclick = () => applyTheme(state.theme === "dark" ? "light" : "dark");
 
     // Map tools
     $("btnRiskMap").onclick = () => {

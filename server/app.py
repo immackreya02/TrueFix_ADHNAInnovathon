@@ -83,6 +83,23 @@ def api_benchmarks():
     return engine.get_benchmarks()
 
 
+ALLOWED_EVAL_CHARTS = {
+    "reliability": "reliability_matrix.png",
+    "robustness": "robustness_charts.png",
+}
+
+
+@app.get("/api/eval-chart/{chart_name}")
+def api_eval_chart(chart_name: str):
+    filename = ALLOWED_EVAL_CHARTS.get(chart_name)
+    if filename is None:
+        raise HTTPException(status_code=404, detail="Unknown chart.")
+    path = PROJECT_ROOT / "eval" / filename
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Chart not generated yet.")
+    return FileResponse(path, media_type="image/png")
+
+
 @app.get("/api/terrain-risk")
 def api_terrain_risk():
     return engine.terrain_risk.summary

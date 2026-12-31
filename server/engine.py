@@ -418,10 +418,39 @@ class TrueFixEngine:
             return dict(self._latest_snapshot)
 
     def get_benchmarks(self) -> dict[str, Any]:
-        bench_path = self.root / "eval" / "benchmark_summary.json"
-        if bench_path.exists():
-            return json.loads(bench_path.read_text(encoding="utf-8"))
-        return {"available": False, "scenarios": []}
+        eval_dir = self.root / "eval"
+        bench_path = eval_dir / "benchmark_summary.json"
+        if not bench_path.exists():
+            return {"available": False, "scenarios": []}
+
+        payload = json.loads(bench_path.read_text(encoding="utf-8"))
+        rel_path = eval_dir / "reliability_summary.json"
+        if rel_path.exists():
+            rel = json.loads(rel_path.read_text(encoding="utf-8"))
+            payload["reliability"] = {
+                "episode_metrics": rel.get("episode_metrics"),
+                "frame_metrics": rel.get("frame_metrics"),
+                "benign_exposure_s": rel.get("benign_exposure_s"),
+                "benign_false_alarm_episodes": rel.get("benign_false_alarm_episodes"),
+                "chart_url": "/api/eval-chart/reliability",
+            }
+        rob_path = eval_dir / "robustness_summary.json"
+        if rob_path.exists():
+            rob = json.loads(rob_path.read_text(encoding="utf-8"))
+            payload["robustness"] = {
+                "failure_thresholds": rob.get("failure_thresholds"),
+                "sensor_dropout_recovery": rob.get("sensor_dropout_recovery"),
+                "chart_url": "/api/eval-chart/robustness",
+            }
+        geo_path = eval_dir / "geo2_validation_summary.json"
+        if geo_path.exists():
+            geo = json.loads(geo_path.read_text(encoding="utf-8"))
+            payload["geo2"] = {
+                "map_name": geo.get("map", {}).get("name"),
+                "terrain_risk": geo.get("terrain_risk"),
+                "algorithms": geo.get("algorithms"),
+            }
+        return payload
 
     def trigger_attack(
         self,
