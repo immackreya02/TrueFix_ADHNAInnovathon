@@ -1,0 +1,9 @@
+# Lean cloud runtime dependencies (Linux / Render free tier)
+# Uses opencv-python-headless to avoid GUI libs (libGL) and omits matplotlib/requests.
+numpy>=1.26.0,<3.0.0
+opencv-python-headless>=4.10.0
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+websockets>=13.0
+pyyaml>=6.0
+pymavlink>=2.4.41
