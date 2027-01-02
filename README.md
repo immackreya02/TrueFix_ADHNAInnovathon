@@ -6,6 +6,8 @@ TrueFix matches downward camera frames against locally cached satellite imagery,
 
 Built as a solo software prototype for **ADHNA Innovathon 2026** (Defence Technology / Drone Technology). Runs locally on CPU with zero paid APIs, external CDNs, or internet access required at runtime.
 
+Live demo: https://truefix.onrender.com/
+
 ![TrueFix benchmark summary](eval/benchmark_charts.png)
 
 ## How it works
